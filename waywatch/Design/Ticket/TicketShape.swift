@@ -7,12 +7,12 @@
 import SwiftUI
 
 struct TicketShape: Shape {
-    var perforation: CGFloat = 0.72
+    var stubWidth: CGFloat = 96
     var notchRadius: CGFloat = 10
     
     func path(in rect: CGRect) -> Path {
         let body = RoundedRectangle(cornerRadius: Waywatch.Radius.md).path(in: rect)
-        let x = rect.minX + rect.width * perforation
+        let x = rect.maxX - stubWidth
         
         // circles
         //
@@ -36,11 +36,11 @@ struct TicketShape: Shape {
 }
 
 struct TicketPerforation: Shape {
-    var perforation: CGFloat = 0.72
+    var stubWidth: CGFloat = 96
     var notchRadius: CGFloat = 10
     
     func path(in rect: CGRect) -> Path {
-        let x = rect.minX + rect.width * perforation
+        let x = rect.maxX - stubWidth
         
         var path = Path()
         path.move(to: CGPoint(x: x, y: rect.minY + notchRadius))

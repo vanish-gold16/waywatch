@@ -7,14 +7,14 @@
 import SwiftUI
 
 struct TicketView: View {
-    var perforation: CGFloat = 0.72
+    var stubWidth: CGFloat = 96
     var notchRadius: CGFloat = 10
     
     var body: some View {
-        TicketShape(perforation: perforation, notchRadius: notchRadius)
+        TicketShape(stubWidth: stubWidth, notchRadius: notchRadius)
             .fill(Waywatch.Palette.primarySoft)
             .overlay {
-                TicketPerforation(perforation: perforation, notchRadius: notchRadius)
+                TicketPerforation(stubWidth: stubWidth, notchRadius: notchRadius)
                     .stroke(Waywatch.Palette.primary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
             }
     }
