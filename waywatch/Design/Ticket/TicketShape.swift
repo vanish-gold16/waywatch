@@ -2,7 +2,7 @@
 //  TicketShape.swift
 //  waywatch
 //
-//
+//  Builds different ticket shapes
 //
 import SwiftUI
 
@@ -47,30 +47,4 @@ struct TicketPerforation: Shape {
         path.addLine(to: CGPoint(x: x, y: rect.maxY - notchRadius))
         return path
     }
-}
-
-#Preview("Light") {
-        TicketShape()
-            .fill(Waywatch.Palette.primarySoft)
-            .overlay {
-                TicketPerforation()
-                    .stroke(Waywatch.Palette.primary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-            }
-            .background(Waywatch.Palette.background)
-            .frame(width: 340, height: 120)
-            .padding()
-            .preferredColorScheme(.light)
-}
-
-#Preview("Dark") {
-        TicketShape()
-            .fill(Waywatch.Palette.primarySoft)
-            .overlay {
-                TicketPerforation()
-                    .stroke(Waywatch.Palette.primary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
-            }
-            .background(Waywatch.Palette.background)
-            .frame(width: 340, height: 120)
-            .padding()
-            .preferredColorScheme(.dark)
 }
