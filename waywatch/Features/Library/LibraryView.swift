@@ -11,28 +11,29 @@ struct LibraryView: View {
     
     @Query(sort: \LibraryItem.addedAt, order: .reverse) private var items: [LibraryItem]
     
-    let columns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
-    ]
-    
     @State private var onFull: LibraryItem?
     
     var body: some View {
-        if items.isEmpty {
-            ContentUnavailableView("Your library is empty", image: "magnifyingglass", description: Text("Try searching media"))
-        }
-        
-        ScrollView {
-            LazyVGrid(columns: columns) {
-                ForEach(items) { item in
-                    LibraryItemRow(item: item)
-                        .onTapGesture {
-                            onFull = item
+        Group {
+            if items.isEmpty {
+                ContentUnavailableView("Your library is empty", systemImage: "magnifyingglass", description: Text("Try searching media"))
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: Waywatch.Space.x3) {
+                        ForEach(items) { item in
+                            TicketView(item: item)
+                                .frame(height: 120)
+                                .onTapGesture {
+                                    onFull = item
+                                }
                         }
+                    }
+                    .padding(.horizontal, Waywatch.gutter)
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Waywatch.Palette.background)
         .sheet(item: $onFull) { item in
             LibraryItemSheet(item: item)
                 .presentationDragIndicator(.visible)
