@@ -96,6 +96,15 @@ enum Waywatch {
     /// The single margin between content and the screen edge.
     static let gutter: CGFloat = 16
     
+    // MARK: - Typography
+    
+    enum Typography {
+        /// titles, the voice of a cinema sign
+        static let marquee = Font.system(size: 28, weight: .heavy).width(.compressed)
+        /// everything printed on a ticket
+        static let ticketPrint = Font.system(size: 11, weight: .semibold, design: .monospaced)
+    }
+    
 }
 
 // MARK: — Hex from the web without converting by hand
