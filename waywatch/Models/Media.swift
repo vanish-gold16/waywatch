@@ -11,7 +11,7 @@ enum MediaType: String, Codable {
     case show = "show"
 }
 
-/// Represents each status of watchlist item can be in
+/// Represents each `status` of watchlist item can be in
 enum LibraryStatus: String, Codable, CaseIterable {
     case planned = "planned"
     case progress = "progress"
@@ -21,6 +21,7 @@ enum LibraryStatus: String, Codable, CaseIterable {
     case notAdded = "notAdded"
 }
 
+/// Represents `status` of media stored in String
 extension LibraryStatus {
     var title: String {
         switch self {
@@ -40,6 +41,7 @@ extension LibraryStatus {
     }
 }
 
+/// Represents system `icon` names for each library status
 extension LibraryStatus {
     var icon: String {
         switch self {
@@ -59,6 +61,7 @@ extension LibraryStatus {
     }
 }
 
+/// Represents `colors` for each library status icon
 extension LibraryStatus {
     var color: Color {
         switch self {
@@ -78,6 +81,27 @@ extension LibraryStatus {
     }
 }
 
+/// Represents text appeared for each library status
+extension LibraryStatus {
+    var stampText: String? {
+        switch self {
+        case .planned:
+            return nil
+        case .progress:
+            return "NOW SHOWING"
+        case .completed:
+            return "SEEN"
+        case .onHold:
+            return "INTERMISSION"
+        case .dropped:
+            return "VOID"
+        case .notAdded:
+            return nil
+        }
+    }
+}
+
+/// Represents each `media type` with String name
 extension MediaType {
     var title: String {
         switch self {

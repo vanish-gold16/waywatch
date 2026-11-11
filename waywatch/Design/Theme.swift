@@ -103,6 +103,8 @@ enum Waywatch {
         static let marquee = Font.system(size: 28, weight: .heavy).width(.compressed)
         /// everything printed on a ticket
         static let ticketPrint = Font.system(size: 11, weight: .semibold, design: .monospaced)
+        /// status text for ticket
+        static let stamp = Font.system(size: 20, weight: .heavy).width(.compressed)
     }
     
 }

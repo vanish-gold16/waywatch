@@ -26,6 +26,12 @@ struct TicketView: View {
                 }
                 .foregroundStyle(Waywatch.Palette.textPrimary)
             }
+            .overlay(alignment: .trailing) {
+                if let stamp = item.status.stampText {
+                    StampView(text: stamp, color: item.status.color)
+                        .padding(.trailing, stubWidth + Waywatch.Space.x3)
+                }
+            }
     }
     
     @ViewBuilder
