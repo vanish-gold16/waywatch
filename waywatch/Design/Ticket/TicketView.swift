@@ -10,6 +10,8 @@ struct TicketView: View {
     var stubWidth: CGFloat = 96
     var notchRadius: CGFloat = 10
     
+    let item: LibraryItem
+    
     var body: some View {
         TicketShape(stubWidth: stubWidth, notchRadius: notchRadius)
             .fill(Waywatch.Palette.primarySoft)
@@ -29,13 +31,15 @@ struct TicketView: View {
     @ViewBuilder
     private var mainPart: some View {
         VStack(alignment: .leading, spacing: Waywatch.Space.x1) {
-            Text("DUNE: PART TWO")
+            Text(item.name)
                 .font(Waywatch.Typography.marquee)
                 .lineLimit(2)
+                .textCase(.uppercase)
                 .minimumScaleFactor(0.7)
-            Text("FILM · 2024 · 2H 46M")
+            Text(meta)
                 .font(Waywatch.Typography.ticketPrint)
                 .tracking(1.2)
+                .textCase(.uppercase)
                 .foregroundStyle(Waywatch.Palette.textSecondary)
         }
         .padding(.horizontal, Waywatch.Space.x4)
@@ -49,27 +53,49 @@ struct TicketView: View {
                 .font(Waywatch.Typography.ticketPrint)
                 .tracking(1.2)
                 .textCase(.uppercase)
-            Text("No. 693134")
+            Text("No. \(item.tmdbId)")
                 .font(Waywatch.Typography.ticketPrint)
                 .foregroundStyle(Waywatch.Palette.textSecondary)
         }
         .frame(width: stubWidth)
     }
     
+    private var meta: String {
+        var parts: [String] = [item.type.title]
+        if let year = item.year {
+            parts.append(String(year))
+        }
+        if let rating = item.rating {
+            parts.append("TMDB \(rating.formatted(.number.precision(.fractionLength(1))))")
+        }
+        
+        return parts.joined(separator: " · ")
+    }
+    
 }
 
 #Preview("Light") {
-    TicketView()
-        .frame(width: 340, height: 120)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Waywatch.Palette.background)
-        .preferredColorScheme(.light)
+    VStack(spacing: Waywatch.Space.x3) {
+        ForEach(LibraryItem.samples) { sample in
+            TicketView(item: sample)
+                .frame(height: 120)
+        }
+    }
+    .padding()
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(Waywatch.Palette.background)
+    .preferredColorScheme(.light)
 }
 
 #Preview("Dark") {
-    TicketView()
-        .frame(width: 340, height: 120)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Waywatch.Palette.background)
-        .preferredColorScheme(.dark)
+    VStack(spacing: Waywatch.Space.x3) {
+        ForEach(LibraryItem.samples) { sample in
+            TicketView(item: sample)
+                .frame(height: 120)
+        }
+    }
+    .padding()
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(Waywatch.Palette.background)
+    .preferredColorScheme(.dark)
 }
