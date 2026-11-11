@@ -65,7 +65,7 @@ struct Components {
                     Text(String(year))
                 }
                 if let rating = item.rating {
-                    Label(rating.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
+                    Label(rating.formatted(.number.precision(.fractionLength(1)).locale(.interface)), systemImage: "star.fill")
                         .foregroundStyle(P.rating)
                 }
             }
@@ -90,7 +90,7 @@ struct Components {
                     Text(String(year))
                 }
                 if let rating = result.rating {
-                    Label(rating.formatted(.number.precision(.fractionLength(1))), systemImage: "star.fill")
+                    Label(rating.formatted(.number.precision(.fractionLength(1)).locale(.interface)), systemImage: "star.fill")
                         .foregroundStyle(P.rating)
                 }
             }

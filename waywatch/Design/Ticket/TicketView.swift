@@ -66,7 +66,7 @@ struct TicketView: View {
             parts.append(String(year))
         }
         if let rating = item.rating {
-            parts.append("TMDB \(rating.formatted(.number.precision(.fractionLength(1))))")
+            parts.append("TMDB \(rating.formatted(.number.precision(.fractionLength(1)).locale(.interface)))")
         }
         
         return parts.joined(separator: " · ")
