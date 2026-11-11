@@ -12,6 +12,10 @@ struct TicketView: View {
     
     let item: LibraryItem
     
+    private var isUsed: Bool {
+        item.status == .completed || item.status == .dropped
+    }
+    
     var body: some View {
         TicketShape(stubWidth: stubWidth, notchRadius: notchRadius)
             .fill(Waywatch.Palette.primarySoft)
@@ -26,6 +30,8 @@ struct TicketView: View {
                 }
                 .foregroundStyle(Waywatch.Palette.textPrimary)
             }
+            .opacity(isUsed ? 0.55 : 1)
+            .saturation(item.status == .dropped ? 0.55 : 1)
             .overlay(alignment: .trailing) {
                 if let stamp = item.status.stampText {
                     StampView(text: stamp, color: item.status.color)
