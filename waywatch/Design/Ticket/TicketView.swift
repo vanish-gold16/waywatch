@@ -43,6 +43,11 @@ struct TicketView: View {
     @ViewBuilder
     private var mainPart: some View {
         VStack(alignment: .leading, spacing: Waywatch.Space.x1) {
+            Text("Admit One · No. \(item.tmdbId)")
+                .font(Waywatch.Typography.ticketPrint)
+                .foregroundStyle(Waywatch.Palette.textSecondary)
+                .tracking(1.2)
+                .textCase(.uppercase)
             Text(item.name)
                 .font(Waywatch.Typography.marquee)
                 .lineLimit(2)
@@ -60,16 +65,17 @@ struct TicketView: View {
     
     @ViewBuilder
     private var stubPart: some View {
-        VStack(spacing: Waywatch.Space.x1) {
-            Text("Admit One")
-                .font(Waywatch.Typography.ticketPrint)
-                .tracking(1.2)
-                .textCase(.uppercase)
-            Text("No. \(item.tmdbId)")
-                .font(Waywatch.Typography.ticketPrint)
-                .foregroundStyle(Waywatch.Palette.textSecondary)
+        AsyncImage(url: item.poster) { image in
+            image
+                .resizable()
+                .scaledToFill()
+        } placeholder: {
+            Color.clear
         }
-        .frame(width: stubWidth)
+        .frame(width: stubWidth - Waywatch.Space.x2 * 2)
+        .frame(maxHeight: .infinity)
+        .clipShape(.rect(cornerRadius: 4))
+        .padding(Waywatch.Space.x2)
     }
     
     private var meta: String {
