@@ -5,6 +5,7 @@
 //  A work saved in the user's library
 //
 import Foundation
+import OSLog
 import SwiftData
 
 /// Properties added after the first version have default values,
@@ -70,6 +71,7 @@ extension ModelContext {
         } else {
             insert(LibraryItem(from: media, status: status))
         }
+        saveNow()
     }
 
     /// A score means the work is finished, unless the user has said otherwise
@@ -82,10 +84,12 @@ extension ModelContext {
             item.marks = marks
             insert(item)
         }
+        saveNow()
     }
 
     func removeFromLibrary(_ media: Media) {
         if let item = libraryItem(for: media) { delete(item) }
+        saveNow()
     }
 
     /// Older versions let the user save `notAdded` on an item that is in the library
@@ -93,6 +97,19 @@ extension ModelContext {
         guard let items = try? fetch(FetchDescriptor<LibraryItem>()) else { return }
         for item in items where item.status == .notAdded {
             item.status = .planned
+        }
+        saveNow()
+    }
+
+    /// Autosave comes with a delay, and a change made just before the app is stopped
+    /// from Xcode or crashes would be lost
+    private func saveNow() {
+        guard hasChanges else { return }
+        do {
+            try save()
+        } catch {
+            // the change stays in memory, so autosave will try again
+            Logger(subsystem: "waywatch", category: "library").error("Couldn't save: \(error)")
         }
     }
 }

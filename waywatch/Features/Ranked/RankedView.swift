@@ -81,7 +81,7 @@ struct RankedView: View {
                 .tint(.accentColor)
         }
         .swipeActions(edge: .trailing) {
-            Button("Remove", systemImage: "trash", role: .destructive) { modelContext.delete(item) }
+            Button("Remove", systemImage: "trash", role: .destructive) { modelContext.removeFromLibrary(item.media) }
         }
     }
 
