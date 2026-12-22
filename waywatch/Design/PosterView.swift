@@ -22,6 +22,9 @@ struct PosterView: View {
                         .font(.system(size: height * 0.2))
                         .foregroundStyle(.tertiary)
                 }
+                // a wide picture is cut to the frame only for the eye: without this,
+                // its hidden part would catch taps meant for the next cover
+                .allowsHitTesting(false)
             }
             .frame(width: height * media.type.posterAspect, height: height)
             .clipShape(.rect(cornerRadius: cornerRadius))
