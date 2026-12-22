@@ -27,6 +27,7 @@ struct RankedView: View {
                         row(for: item, place: place)
                     }
                 }
+                .listSectionSeparator(.hidden, edges: .top)
                 if !unrated.isEmpty {
                     Section("Not Rated") {
                         ForEach(unrated) { row(for: $0, place: nil) }
