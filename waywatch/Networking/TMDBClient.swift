@@ -2,96 +2,82 @@
 //  TMDBClient.swift
 //  waywatch
 //
-//  A service for handling TMDB API responses
+//  Movies and shows. Anime is left out on purpose: it comes from AniList
 //
 import Foundation
 
-struct TMDBClient {
-    
-    /// Base url for both movies and shows
-    private static let commonBaseURL = URL(string: "https://api.themoviedb.org/3/search/")
-    
-    /// Base URL for TMDB poster images; `poster_path` is relative to this
-    private static let imageBaseURL = URL(string: "https://image.tmdb.org/t/p/w500")
-    
-    /// Builds a full poster URL from TMDB's relative `poster_path`
-    private func posterURL(for path: String?) -> URL? {
-        guard let path, let base = Self.imageBaseURL else { return nil }
-        return base.appending(path: path)
+struct TMDBClient: MediaSource {
+
+    private static let baseURL = URL(string: "https://api.themoviedb.org/3/")!
+    /// `poster_path` is relative to this
+    private static let imageBaseURL = URL(string: "https://image.tmdb.org/t/p/w500")!
+
+    func search(_ query: String, type: MediaType) async throws -> [Media] {
+        try await load("search/\(path(for: type))", type: type, query: [URLQueryItem(name: "query", value: query)])
     }
-    
-    func searchAll(name: String) async throws -> [SearchResult] {
-        async let movies = search(name, type: .movie)
-        async let shows = search(name, type: .show)
-        
-        // Read each `async let` once, with `try`, then interleave the results
-        let (movieResults, showResults) = try await (movies, shows)
 
-        var all: [SearchResult] = []
-
-        // Mix movies' and shows' results
-        for i in 0..<max(movieResults.count, showResults.count) {
-            if i < movieResults.count { all.append(movieResults[i]) }
-            if i < showResults.count { all.append(showResults[i]) }
+    func list(_ list: CatalogList, type: MediaType, page: Int) async throws -> [Media] {
+        let path = switch list {
+        case .popular: "trending/\(path(for: type))/week"
+        case .topRated: "\(path(for: type))/top_rated"
         }
-        
-        return all
+        return try await load(path, type: type, query: [URLQueryItem(name: "page", value: String(page))])
     }
-    
-    func search(_ name: String, type: MediaType) async throws -> [SearchResult] {
-        guard let base = Self.commonBaseURL else { throw URLError(.badURL) }
-        
-        // Full URL for movie search; TMDB expects the search term in `query`
-        let url = base.appending(path: type == .movie ? "movie" : "tv")
-            .appending(queryItems: [URLQueryItem(name: "query", value: name)])
-        
-        // Building URL request
-        var request = URLRequest(url: url)
-        
-        // Setting HTTP authorization Bearer token
+
+    private func path(for type: MediaType) -> String { type == .movie ? "movie" : "tv" }
+
+    private func load(_ path: String, type: MediaType, query: [URLQueryItem]) async throws -> [Media] {
+        var request = URLRequest(url: Self.baseURL.appending(path: path).appending(queryItems: query))
         request.setValue("Bearer \(Secrets.tmdbToken)", forHTTPHeaderField: "Authorization")
-        
-        // Send async request
-        let (data, response) = try await URLSession.shared.data(for: request)
-        
-        // Guarding http response not to have any errors
-        guard let http = response as? HTTPURLResponse else {
-            throw URLError(.badServerResponse)
-        }
-        guard http.statusCode == 200 else {
-            throw TMDBResponseError.badStatus(http.statusCode)
-        }
+        let page: Page = try await HTTP.load(request)
+        return page.results.filter { !$0.isAnime }.map { media(from: $0, type: type) }
+    }
 
-        return try parseResponse(from: data, type: type)
+    private func media(from item: Item, type: MediaType) -> Media {
+        Media(
+            sourceId: item.id,
+            type: type,
+            name: item.title ?? item.name ?? "Untitled",
+            poster: item.posterPath.map { Self.imageBaseURL.appending(path: $0) },
+            overview: item.overview ?? "",
+            year: (item.releaseDate ?? item.firstAirDate)?.leadingYear,
+            rating: item.voteAverage.flatMap { $0 == 0 ? nil : $0 },
+            genres: item.genreIds.compactMap { Self.genres[$0] }
+        )
+    }
+}
 
+// MARK: - Answer
+
+private extension TMDBClient {
+
+    struct Page: Decodable {
+        let results: [Item]
     }
-    
-    /// The item type is a compile-time generic parameter, so it can't be selected
-    /// with a runtime value; branch instead and let case resolve its own type
-    func parseResponse(from data: Data, type: MediaType) throws -> [SearchResult] {
-        // Create JSON decoder
-        let decoder = JSONDecoder()
-        
-        // Set decoding strategy to convert "the_word" to "theWord"
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        
-        switch type {
-        case .movie:
-            let response = try decoder.decode(TMDBResponse<TMDBMovieItem>.self, from: data)
-            return response.results.map { result in
-                SearchResult(tmdbId: result.id, type: .movie, name: result.title, poster: posterURL(for: result.posterPath), description: result.overview, year: toYear(result.releaseDate), rating: result.voteAverage == 0 ? nil : result.voteAverage, tmdbGenre: result.genreIds)
-            }
-        case .show:
-            let response = try decoder.decode(TMDBResponse<TMDBShowItem>.self, from: data)
-            return response.results.map { result in
-                SearchResult(tmdbId: result.id, type: .show, name: result.name, poster: posterURL(for: result.posterPath), description: result.overview, year: toYear(result.firstAirDate), rating: result.voteAverage == 0 ? nil : result.voteAverage, tmdbGenre: result.genreIds)
-            }
-        }
+
+    /// Movies have `title` and `releaseDate`, shows have `name` and `firstAirDate`
+    struct Item: Decodable {
+        let id: Int
+        let title: String?
+        let name: String?
+        let overview: String?
+        let posterPath: String?
+        let releaseDate: String?
+        let firstAirDate: String?
+        let voteAverage: Double?
+        let genreIds: [Int]
+        let originalLanguage: String?
+
+        /// Japanese animation
+        var isAnime: Bool { originalLanguage == "ja" && genreIds.contains(16) }
     }
-    
-    /// TMDB dates look like "1999-10-15"; the year is the part before the first dash
-    private func toYear(_ date: String) -> Int? {
-        return date.split(separator: "-").first.flatMap { Int($0) }
-    }
-    
+
+    /// `/genre/movie/list` and `/genre/tv/list` together
+    static let genres: [Int: String] = [
+        28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy", 80: "Crime", 99: "Documentary",
+        18: "Drama", 10751: "Family", 14: "Fantasy", 36: "History", 27: "Horror", 10402: "Music",
+        9648: "Mystery", 10749: "Romance", 878: "Science Fiction", 10770: "TV Movie", 53: "Thriller",
+        10752: "War", 37: "Western", 10759: "Action & Adventure", 10762: "Kids", 10763: "News",
+        10764: "Reality", 10765: "Sci-Fi & Fantasy", 10766: "Soap", 10767: "Talk", 10768: "War & Politics",
+    ]
 }

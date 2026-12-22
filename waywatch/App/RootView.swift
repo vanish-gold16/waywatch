@@ -1,33 +1,37 @@
+//
+//  RootView.swift
+//  waywatch
+//
+//  Three tabs: what to pick next, everything already touched, and search
+//
+import SwiftData
 import SwiftUI
-import Playgrounds
 
 struct RootView: View {
-       
-    @State private var selectedTab: AppTab = .search
-    @State private var libraryPath: NavigationPath = .init()
-    @State private var searchPath: NavigationPath = .init()
-    
+
+    @State private var selectedTab: AppTab = .home
+
     var body: some View {
-        tabs
-    }
-    
-    private var tabs: some View {
         TabView(selection: $selectedTab) {
-            SwiftUI.Tab("Library", systemImage: "film.stack", value: AppTab.library) {
-                LibraryView()
+            Tab("Home", systemImage: "house", value: .home) {
+                HomeView()
             }
-            SwiftUI.Tab(value: AppTab.search, role: .search) {
+            Tab("Ranked", systemImage: "list.number", value: .ranked) {
+                RankedView()
+            }
+            Tab(value: .search, role: .search) {
                 SearchView()
             }
         }
-        .tint(Waywatch.Palette.textPrimary)
+        .tabBarMinimizeBehavior(.onScrollDown)
     }
 }
 
 enum AppTab: Hashable {
-    case search, library
+    case home, ranked, search
 }
 
 #Preview {
     RootView()
+        .modelContainer(for: LibraryItem.self, inMemory: true)
 }

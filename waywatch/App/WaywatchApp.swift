@@ -1,12 +1,23 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 @main struct WaywatchApp: App {
+
+    private let container: ModelContainer
+
+    init() {
+        do {
+            container = try ModelContainer(for: LibraryItem.self)
+        } catch {
+            fatalError("Could not open the library: \(error)")
+        }
+        container.mainContext.repairStatuses()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
-                .tint(Waywatch.Palette.primary)
         }
-        .modelContainer(for: LibraryItem.self)
+        .modelContainer(container)
     }
 }

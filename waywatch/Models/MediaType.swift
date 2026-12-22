@@ -1,0 +1,63 @@
+//
+//  MediaType.swift
+//  waywatch
+//
+//  Every kind of work the app can track
+//
+import SwiftUI
+
+/// Raw values are stored in the library, so they must not be renamed
+enum MediaType: String, Codable, CaseIterable, Identifiable {
+    case movie
+    case show
+    case anime
+    case manga
+    case game
+    case album
+
+    var id: Self { self }
+
+    /// "Movie"
+    var title: String {
+        switch self {
+        case .movie: "Movie"
+        case .show: "Show"
+        case .anime: "Anime"
+        case .manga: "Manga"
+        case .game: "Game"
+        case .album: "Album"
+        }
+    }
+
+    /// "Movies", used for filters and section headers
+    var pluralTitle: String {
+        switch self {
+        case .movie: "Movies"
+        case .show: "Shows"
+        case .anime: "Anime"
+        case .manga: "Manga"
+        case .game: "Games"
+        case .album: "Albums"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .movie: "film"
+        case .show: "tv"
+        case .anime: "sparkles.tv"
+        case .manga: "book"
+        case .game: "gamecontroller"
+        case .album: "opticaldisc"
+        }
+    }
+
+    /// Width to height. Album covers are square; RAWG only has wide screenshots,
+    /// and a square crop loses less of them than a portrait one
+    var posterAspect: CGFloat {
+        switch self {
+        case .movie, .show, .anime, .manga: 2.0 / 3.0
+        case .game, .album: 1
+        }
+    }
+}
