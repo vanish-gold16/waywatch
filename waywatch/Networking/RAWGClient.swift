@@ -31,12 +31,14 @@ struct RAWGClient: MediaSource {
     /// Lists come without descriptions, only a single game has one
     func overview(of media: Media) async throws -> String {
         let game: Description = try await HTTP.load(request("games/\(media.sourceId)"))
-        return game.description?.strippingHTML ?? ""
+        // some descriptions repeat themselves in Spanish after the English text
+        let english = game.description?.components(separatedBy: "<p>Español").first
+        return english?.strippingHTML ?? ""
     }
 
     private func load(_ query: [URLQueryItem]) async throws -> [Media] {
         let page: Page = try await HTTP.load(request("games", query: query + [URLQueryItem(name: "page_size", value: "20")]))
-        return page.results.map { game in
+        return Self.withoutFanProjects(page.results).map { game in
             Media(
                 sourceId: game.id,
                 type: .game,
@@ -48,6 +50,13 @@ struct RAWGClient: MediaSource {
                 genres: game.genres?.map(\.name) ?? []
             )
         }
+    }
+
+    /// RAWG is full of demakes, jam games and mods that nobody has in their library.
+    /// If that is all there is, they stay: it may be the rare game the user looks for
+    private static func withoutFanProjects(_ games: [Game]) -> [Game] {
+        let known = games.filter { ($0.added ?? 0) >= 10 }
+        return known.isEmpty ? games : known
     }
 
     private func request(_ path: String, query: [URLQueryItem] = []) throws -> URLRequest {
@@ -75,6 +84,8 @@ private extension RAWGClient {
         let released: String?
         let backgroundImage: URL?
         let rating: Double?
+        /// how many RAWG users have the game in their library
+        let added: Int?
         let genres: [Genre]?
 
         struct Genre: Decodable { let name: String }
