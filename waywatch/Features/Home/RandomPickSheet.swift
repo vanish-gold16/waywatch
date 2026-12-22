@@ -141,7 +141,7 @@ struct RandomPickSheet: View {
 
     /// Games need a key, see `Secrets.swift`
     private static var typesWithData: [MediaType] {
-        MediaType.allCases.filter { $0 != .game || !Secrets.rawgKey.isEmpty }
+        MediaType.allCases.filter { $0 != .game || !Secrets.igdbClientID.isEmpty }
     }
 }
 

@@ -52,12 +52,11 @@ enum MediaType: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Width to height. Album covers are square; RAWG only has wide screenshots,
-    /// and a square crop loses less of them than a portrait one
+    /// Width to height
     var posterAspect: CGFloat {
         switch self {
-        case .movie, .show, .anime, .manga: 2.0 / 3.0
-        case .game, .album: 1
+        case .movie, .show, .anime, .manga, .game: 2.0 / 3.0
+        case .album: 1
         }
     }
 }

@@ -12,17 +12,13 @@ enum Catalog {
         switch type {
         case .movie, .show: TMDBClient()
         case .anime, .manga: AniListClient()
-        case .game: RAWGClient()
+        case .game: IGDBClient()
         case .album: AppleMusicClient()
         }
     }
 
     static func search(_ query: String, type: MediaType) async throws -> [Media] {
         try await source(for: type).search(query, type: type)
-    }
-
-    static func overview(of media: Media) async throws -> String {
-        try await source(for: media.type).overview(of: media)
     }
 
     /// First pages are kept until the app is closed, so that moving between filters
@@ -46,7 +42,7 @@ extension MediaType {
         switch self {
         case .movie, .show: "TMDB"
         case .anime, .manga: "AniList"
-        case .game: "RAWG"
+        case .game: "IGDB"
         case .album: "Apple Music"
         }
     }
@@ -55,12 +51,14 @@ extension MediaType {
 extension Media {
     /// Page of the work on the site of its source
     var sourceURL: URL {
+        if let page { return page }
         let address = switch type {
         case .movie: "https://www.themoviedb.org/movie/\(sourceId)"
         case .show: "https://www.themoviedb.org/tv/\(sourceId)"
         case .anime: "https://anilist.co/anime/\(sourceId)"
         case .manga: "https://anilist.co/manga/\(sourceId)"
-        case .game: "https://rawg.io/games/\(sourceId)"
+        // games carry their address in `page`, it can't be made from the id
+        case .game: "https://www.igdb.com"
         case .album: "https://music.apple.com/album/\(sourceId)"
         }
         return URL(string: address)!

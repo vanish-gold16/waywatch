@@ -21,6 +21,7 @@ class LibraryItem {
     var poster: URL?
     var year: Int?
     var genres: [String] = []
+    var page: URL? = nil
 
     var addedAt: Date
     var status: LibraryStatus
@@ -38,13 +39,14 @@ class LibraryItem {
         self.poster = media.poster
         self.year = media.year
         self.genres = media.genres
+        self.page = media.page
         self.addedAt = .now
         self.status = status
     }
 
     var media: Media {
         Media(sourceId: sourceId, type: type, name: name, creator: creator, poster: poster,
-              overview: overview, year: year, rating: rating, genres: genres)
+              overview: overview, year: year, rating: rating, genres: genres, page: page)
     }
 
     /// The user's score out of 100

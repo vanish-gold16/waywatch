@@ -2,7 +2,7 @@
 //  Media.swift
 //  waywatch
 //
-//  A work as it comes from any of the sources (TMDB, AniList, RAWG, iTunes),
+//  A work as it comes from any of the sources (TMDB, AniList, IGDB, iTunes),
 //  whether or not it is in the library
 //
 import Foundation
@@ -20,6 +20,8 @@ struct Media: Identifiable, Hashable {
     /// Public rating out of 10, whatever scale the source uses
     var rating: Double? = nil
     var genres: [String] = []
+    /// Page on the site of the source, when the source sends one
+    var page: URL? = nil
 
     /// The same number can be a movie in TMDB and a manga in AniList,
     /// so the id looks like "movie-125"

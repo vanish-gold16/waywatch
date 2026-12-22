@@ -16,12 +16,6 @@ protocol MediaSource {
     func search(_ query: String, type: MediaType) async throws -> [Media]
     /// Pages start at 1; an empty array means there is nothing further
     func list(_ list: CatalogList, type: MediaType, page: Int) async throws -> [Media]
-    /// For sources that leave the description out of search results
-    func overview(of media: Media) async throws -> String
-}
-
-extension MediaSource {
-    func overview(of media: Media) async throws -> String { media.overview }
 }
 
 enum SourceError: LocalizedError {
@@ -54,7 +48,7 @@ extension String {
     /// "1999-10-15" -> 1999
     var leadingYear: Int? { split(separator: "-").first.flatMap { Int($0) } }
 
-    /// AniList and RAWG send descriptions with HTML tags inside
+    /// AniList sends descriptions with HTML tags inside
     var strippingHTML: String {
         let entities = ["&amp;": "&", "&quot;": "\"", "&#39;": "'", "&lt;": "<", "&gt;": ">", "&nbsp;": " "]
         var text = replacing(/<br\s*\/?>|<\/p>/.ignoresCase(), with: "\n").replacing(/<[^>]+>/, with: "")

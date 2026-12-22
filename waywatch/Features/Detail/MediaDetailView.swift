@@ -16,13 +16,11 @@ struct MediaDetailView: View {
     @Query private var sameId: [LibraryItem]
 
     @State private var isRating = false
-    @State private var overview: String
 
     init(media: Media) {
         self.media = media
         let sourceId = media.sourceId
         _sameId = Query(filter: #Predicate<LibraryItem> { $0.sourceId == sourceId })
-        _overview = State(initialValue: media.overview)
     }
 
     private var item: LibraryItem? { sameId.first { $0.type == media.type } }
@@ -33,8 +31,8 @@ struct MediaDetailView: View {
             if let item, let score = item.score {
                 scoreSection(score, marks: item.marks)
             }
-            if !overview.isEmpty {
-                Section("About") { Text(overview) }
+            if !media.overview.isEmpty {
+                Section("About") { Text(media.overview) }
             }
             details
         }
@@ -54,7 +52,6 @@ struct MediaDetailView: View {
         .sheet(isPresented: $isRating) {
             RatingSheet(media: media, marks: item?.marks ?? [])
         }
-        .task { await loadOverview() }
     }
 
     // MARK: - Header
@@ -132,12 +129,6 @@ struct MediaDetailView: View {
                 Label("Open in \(media.type.sourceName)", systemImage: "arrow.up.right")
             }
         }
-    }
-
-    private func loadOverview() async {
-        guard overview.isEmpty, let loaded = try? await Catalog.overview(of: media), !loaded.isEmpty else { return }
-        overview = loaded
-        item?.overview = loaded
     }
 }
 
