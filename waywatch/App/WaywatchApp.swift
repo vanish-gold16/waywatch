@@ -17,6 +17,8 @@ import SwiftUI
     var body: some Scene {
         WindowGroup {
             RootView()
+                // the interface is in English, so numbers and dates are too
+                .environment(\.locale, .interface)
         }
         .modelContainer(container)
     }

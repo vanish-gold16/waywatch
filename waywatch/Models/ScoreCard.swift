@@ -44,9 +44,10 @@ struct ScoreCard {
         return Double(craft) * 1.5 * multiplier(for: impression)
     }
 
-    /// The score in a word. The bounds sit just under "all marks are 9", "all are 8" and so on
+    /// The score in a word. The bounds sit just under "all marks are 9", "all are 8" and so on.
+    /// Rounded first, so that the word always matches the number on screen
     static func verdict(for score: Double) -> String {
-        switch score {
+        switch score.rounded() {
         case 86...: "Masterpiece"
         case 72..<86: "Excellent"
         case 60..<72: "Great"

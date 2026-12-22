@@ -38,3 +38,31 @@ enum Catalog {
         return media
     }
 }
+
+// MARK: - Where the data comes from
+
+extension MediaType {
+    var sourceName: String {
+        switch self {
+        case .movie, .show: "TMDB"
+        case .anime, .manga: "AniList"
+        case .game: "RAWG"
+        case .album: "Apple Music"
+        }
+    }
+}
+
+extension Media {
+    /// Page of the work on the site of its source
+    var sourceURL: URL {
+        let address = switch type {
+        case .movie: "https://www.themoviedb.org/movie/\(sourceId)"
+        case .show: "https://www.themoviedb.org/tv/\(sourceId)"
+        case .anime: "https://anilist.co/anime/\(sourceId)"
+        case .manga: "https://anilist.co/manga/\(sourceId)"
+        case .game: "https://rawg.io/games/\(sourceId)"
+        case .album: "https://music.apple.com/album/\(sourceId)"
+        }
+        return URL(string: address)!
+    }
+}
