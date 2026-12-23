@@ -18,6 +18,7 @@ struct MediaDetailView: View {
     @State private var isRating = false
     @State private var isLogging = false
     @State private var isRemoving = false
+    @State private var isLinking = false
 
     init(media: Media) {
         self.media = media
@@ -30,6 +31,9 @@ struct MediaDetailView: View {
     var body: some View {
         List {
             header
+            if let item, Reading.isAvailable(for: media.type) {
+                ReadingSection(item: item, isLinking: $isLinking)
+            }
             if let item {
                 ProgressSection(item: item, isLogging: $isLogging)
             }
@@ -66,6 +70,9 @@ struct MediaDetailView: View {
         }
         .sheet(isPresented: $isLogging) {
             if let item { LogSheet(item: item) }
+        }
+        .sheet(isPresented: $isLinking) {
+            if let item { LinkSheet(item: item) }
         }
     }
 

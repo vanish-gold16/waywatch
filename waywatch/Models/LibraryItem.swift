@@ -39,6 +39,11 @@ class LibraryItem {
     /// Length of one episode, or of the whole movie or album
     var unitMinutes: Int? = nil
 
+    /// The same work on the site it is read from, see `Reading`
+    var readingSlug: String? = nil
+    /// Ids of the chapters on that site
+    var readChapters: [Int] = []
+
     @Relationship(deleteRule: .cascade, inverse: \Session.item) var sessions: [Session]? = []
 
     init(from media: Media) {
@@ -147,7 +152,10 @@ extension ModelContext {
     }
 
     func removeFromLibrary(_ media: Media) {
-        if let item = libraryItem(for: media) { delete(item) }
+        if let item = libraryItem(for: media) {
+            if let slug = item.readingSlug { ReadingStore.deleteEverything(of: slug) }
+            delete(item)
+        }
         saveNow()
     }
 
@@ -162,7 +170,7 @@ extension ModelContext {
 
     /// Autosave comes with a delay, and a change made just before the app is stopped
     /// from Xcode or crashes would be lost
-    private func saveNow() {
+    func saveNow() {
         guard hasChanges else { return }
         do {
             try save()
