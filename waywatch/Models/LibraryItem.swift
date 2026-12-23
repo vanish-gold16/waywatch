@@ -43,6 +43,9 @@ class LibraryItem {
     var readingSlug: String? = nil
     /// Ids of the chapters on that site
     var readChapters: [Int] = []
+    /// Where the reader was closed: the chapter and the part of it behind, from 0 to 1
+    var openChapter: Int? = nil
+    var openPosition: Double = 0
 
     @Relationship(deleteRule: .cascade, inverse: \Session.item) var sessions: [Session]? = []
 

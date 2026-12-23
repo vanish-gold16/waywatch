@@ -1,0 +1,288 @@
+//
+//  ReaderView.swift
+//  waywatch
+//
+//  Reads chapters one after another and keeps the journal meanwhile:
+//  the time, the finished chapters and the place to come back to
+//
+import SwiftData
+import SwiftUI
+
+/// Where to open the reader
+struct ReadingStart: Identifiable {
+    /// from the first to the last
+    let chapters: [Chapter]
+    let chapter: Chapter
+    var position: Double = 0
+
+    var id: Int { chapter.id }
+}
+
+enum ReaderMode: String, CaseIterable, Identifiable {
+    case automatic = "Automatic"
+    case strip = "Strip"
+    case rightToLeft = "Right to Left"
+    case leftToRight = "Left to Right"
+
+    var id: Self { self }
+
+    var icon: String {
+        switch self {
+        case .automatic: "wand.and.sparkles"
+        case .strip: "arrow.down"
+        case .rightToLeft: "arrow.left"
+        case .leftToRight: "arrow.right"
+        }
+    }
+
+    /// Webtoons are drawn as one long strip, and their pages are much higher than wide
+    func resolved(for pages: [Page]) -> ReaderMode {
+        guard self == .automatic else { return self }
+        let long = pages.count { $0.height > $0.width * 2 }
+        return long * 2 > pages.count ? .strip : .rightToLeft
+    }
+}
+
+struct ReaderView: View {
+
+    let item: LibraryItem
+    let slug: String
+    let chapters: [Chapter]
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+
+    @AppStorage("readerMode") private var mode = ReaderMode.automatic
+
+    @State private var chapter: Chapter
+    /// The part of the chapter behind, from 0 to 1
+    @State private var position: Double
+    @State private var content: Content?
+    @State private var failure: String?
+    /// a new value loads the chapter again
+    @State private var attempt = 0
+    @State private var areControlsVisible = true
+
+    @State private var clock = ReadingClock()
+    @State private var session: Session?
+    @State private var finishedCount = 0
+    @State private var dimming: Task<Void, Never>?
+
+    private struct Content {
+        let pages: [Page]
+        let images: PageImages
+    }
+
+    init(item: LibraryItem, slug: String, start: ReadingStart) {
+        self.item = item
+        self.slug = slug
+        self.chapters = start.chapters
+        _chapter = State(initialValue: start.chapter)
+        _position = State(initialValue: start.position)
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let content {
+                pages(of: content)
+                    .id("\(chapter.id)-\(mode.rawValue)")
+            } else if let failure {
+                failureView(failure)
+            } else {
+                ProgressView()
+                    .controlSize(.large)
+            }
+        }
+        .overlay(alignment: .top) { if areControlsVisible { topBar } }
+        .overlay(alignment: .bottom) { if areControlsVisible, let content { bottomBar(content) } }
+        .environment(\.colorScheme, .dark)
+        .statusBarHidden(!areControlsVisible)
+        .persistentSystemOverlays(areControlsVisible ? .automatic : .hidden)
+        .task(id: "\(chapter.id)-\(attempt)") { await load() }
+        .onChange(of: position) {
+            signOfLife()
+            // pages turn to the end as a whole; in the strip `end` itself reports that it is seen
+            if position >= 1 { finish() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { signOfLife() } else { stop() }
+        }
+        .onAppear { signOfLife() }
+        .onDisappear {
+            stop()
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+    }
+
+    @ViewBuilder
+    private func pages(of content: Content) -> some View {
+        let toggleControls = { withAnimation(.snappy) { areControlsVisible.toggle() } }
+        let hideControls = { withAnimation(.snappy) { areControlsVisible = false } }
+        switch mode.resolved(for: content.pages) {
+        case .strip, .automatic:
+            StripReader(pages: content.pages, images: content.images, position: $position, onTap: toggleControls, onMove: hideControls) { end }
+        case .rightToLeft:
+            PagedReader(pages: content.pages, images: content.images, isReversed: true, position: $position, onTap: toggleControls, onMove: hideControls) { end }
+        case .leftToRight:
+            PagedReader(pages: content.pages, images: content.images, isReversed: false, position: $position, onTap: toggleControls, onMove: hideControls) { end }
+        }
+    }
+
+    // MARK: - Around the pages
+
+    /// Pages are mostly white, and clear glass on white leaves white icons invisible
+    private static let glass = Glass.regular.tint(.black.opacity(0.55)).interactive()
+
+    private var topBar: some View {
+        HStack {
+            Button("Close", systemImage: "xmark") { dismiss() }
+            Spacer()
+            VStack(spacing: 0) {
+                Text(chapter.title)
+                    .font(.headline)
+                if let name = chapter.name {
+                    Text(name)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
+            .padding(.horizontal, Waywatch.Space.x4)
+            .padding(.vertical, Waywatch.Space.x2)
+            .glassEffect(Self.glass)
+            Spacer()
+            Menu("Layout", systemImage: "book.pages") {
+                Picker("Layout", selection: $mode) {
+                    ForEach(ReaderMode.allCases) { Label($0.rawValue, systemImage: $0.icon).tag($0) }
+                }
+            }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.glass(Self.glass))
+        .buttonBorderShape(.circle)
+        .controlSize(.large)
+        .padding(.horizontal, Waywatch.Space.x4)
+        .transition(.opacity)
+    }
+
+    private func bottomBar(_ content: Content) -> some View {
+        HStack {
+            Button("Previous Chapter", systemImage: "chevron.backward.2") { if let previous { open(previous) } }
+                .disabled(previous == nil)
+            Spacer()
+            let page = min(Int(position * Double(content.pages.count)) + 1, content.pages.count)
+            Text("\(page) of \(content.pages.count)")
+                .font(.subheadline)
+                .monospacedDigit()
+                .padding(.horizontal, Waywatch.Space.x4)
+                .padding(.vertical, Waywatch.Space.x2)
+                .glassEffect(Self.glass)
+            Spacer()
+            Button("Next Chapter", systemImage: "chevron.forward.2") { if let next { open(next) } }
+                .disabled(next == nil)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.glass(Self.glass))
+        .buttonBorderShape(.circle)
+        .controlSize(.large)
+        .padding(.horizontal, Waywatch.Space.x4)
+        .transition(.opacity)
+    }
+
+    /// After the last page. Seeing it is what makes the chapter read
+    private var end: some View {
+        VStack(spacing: Waywatch.Space.x4) {
+            Image(systemName: "checkmark.circle")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+            Text("End of \(chapter.title)")
+                .font(.title2.bold())
+            if let next {
+                Button("Read \(next.title)") { open(next) }
+                    .buttonStyle(.glassProminent)
+            } else {
+                Text("This is the last open chapter.")
+                    .foregroundStyle(.secondary)
+                Button("Close") { dismiss() }
+                    .buttonStyle(.glass)
+            }
+        }
+        .controlSize(.large)
+        .padding(.vertical, 80)
+        .frame(maxWidth: .infinity)
+        .onScrollVisibilityChange(threshold: 0.4) { if $0 { finish() } }
+    }
+
+    private func failureView(_ message: String) -> some View {
+        ContentUnavailableView {
+            Label("Can't open the chapter", systemImage: "book.closed")
+        } description: {
+            Text(message)
+        } actions: {
+            Button("Try Again") {
+                failure = nil
+                attempt += 1
+            }
+            .buttonStyle(.glass)
+        }
+    }
+
+    // MARK: - Chapters
+
+    private var place: Int? { chapters.firstIndex { $0.id == chapter.id } }
+    private var next: Chapter? { place.flatMap { chapters[($0 + 1)...].first { !$0.isLocked } } }
+    private var previous: Chapter? { place.flatMap { chapters[..<$0].last { !$0.isLocked } } }
+
+    private func open(_ other: Chapter) {
+        modelContext.savePlace(0, in: other, of: item)
+        content = nil
+        failure = nil
+        position = 0
+        chapter = other
+        areControlsVisible = true
+    }
+
+    private func load() async {
+        guard content == nil else { return }
+        do {
+            let pages = try await ReadingStore.pages(of: chapter, slug: slug)
+            guard !Task.isCancelled else { return }
+            content = Content(pages: pages, images: PageImages(chapter: chapter, slug: slug))
+        } catch {
+            if !Task.isCancelled { failure = error.localizedDescription }
+        }
+    }
+
+    private func finish() {
+        if modelContext.finish(chapter, of: item) { finishedCount += 1 }
+        clock.touch()
+        writeDown()
+    }
+
+    // MARK: - Journal
+
+    private func signOfLife() {
+        clock.touch()
+        // reading a full page takes longer than the phone waits before it locks,
+        // but a forgotten one still has to go to sleep
+        UIApplication.shared.isIdleTimerDisabled = true
+        dimming?.cancel()
+        dimming = Task {
+            try? await Task.sleep(for: .seconds(ReadingClock.patience))
+            if !Task.isCancelled { UIApplication.shared.isIdleTimerDisabled = false }
+        }
+    }
+
+    private func stop() {
+        dimming?.cancel()
+        clock.pause()
+        if content != nil { modelContext.savePlace(position, in: chapter, of: item) }
+        writeDown()
+    }
+
+    private func writeDown() {
+        session = modelContext.saveReading(session, seconds: Int(clock.seconds), units: finishedCount, of: item)
+    }
+}

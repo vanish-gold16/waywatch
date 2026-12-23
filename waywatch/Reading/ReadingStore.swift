@@ -29,6 +29,32 @@ enum ReadingStore {
         try JSONEncoder().encode(chapters).write(to: folder(of: slug).appending(path: "chapters.json"), options: .atomic)
     }
 
+    // MARK: - Pages
+
+    /// Pages that were only read, not downloaded, go to Caches: the system may empty them
+    private static func cacheFolder(of chapter: Chapter) -> URL {
+        URL.cachesDirectory.appending(path: "Reading/\(chapter.id)")
+    }
+
+    static func pages(of chapter: Chapter, slug: String) async throws -> [Page] {
+        let file = cacheFolder(of: chapter).appending(path: "pages.json")
+        if let data = try? Data(contentsOf: file), let pages = try? JSONDecoder().decode([Page].self, from: data) { return pages }
+        let pages = try await MangaLibClient.shared.pages(of: chapter, slug: slug)
+        try FileManager.default.createDirectory(at: cacheFolder(of: chapter), withIntermediateDirectories: true)
+        try JSONEncoder().encode(pages).write(to: file, options: .atomic)
+        return pages
+    }
+
+    static func image(of page: Page, in chapter: Chapter, slug: String) async throws -> Data {
+        let file = cacheFolder(of: chapter).appending(path: String(page.number))
+        if let data = try? Data(contentsOf: file) { return data }
+        let data = try await MangaLibClient.shared.image(of: page)
+        try? data.write(to: file, options: .atomic)
+        return data
+    }
+
+    // MARK: - Cleaning
+
     static func deleteEverything(of slug: String) {
         try? FileManager.default.removeItem(at: folder(of: slug))
     }

@@ -17,6 +17,7 @@ struct ChaptersView: View {
 
     @State private var chapters: [Chapter]?
     @State private var failure: String?
+    @State private var start: ReadingStart?
 
     var body: some View {
         List {
@@ -29,7 +30,16 @@ struct ChaptersView: View {
             if let chapters {
                 let read = Set(item.readChapters)
                 ForEach(chapters.reversed()) { chapter in
-                    row(for: chapter, isRead: read.contains(chapter.id))
+                    Button {
+                        // a chapter left in the middle opens where it was left
+                        let position = chapter.id == item.openChapter && !read.contains(chapter.id) ? item.openPosition : 0
+                        start = ReadingStart(chapters: chapters, chapter: chapter, position: position)
+                    } label: {
+                        row(for: chapter, isRead: read.contains(chapter.id))
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(chapter.isLocked)
                 }
             } else if failure == nil {
                 ProgressView()
@@ -53,6 +63,7 @@ struct ChaptersView: View {
                 }
             }
         }
+        .fullScreenCover(item: $start) { ReaderView(item: item, slug: slug, start: $0) }
         .refreshable { await load() }
         .task { await load() }
     }
