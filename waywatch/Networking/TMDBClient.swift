@@ -30,8 +30,18 @@ struct TMDBClient: MediaSource {
         return MediaLength(
             // while a show is running the number only covers what is out
             units: work.status == "Ended" || work.status == "Canceled" ? work.numberOfEpisodes?.nonZero : nil,
-            minutes: work.episodeRunTime?.first?.nonZero ?? work.lastEpisodeToAir?.runtime?.nonZero
+            minutes: await episodeMinutes(of: work, id: media.sourceId)
         )
+    }
+
+    /// The last episode alone is a bad measure: finales run up to twice as long as the rest
+    private func episodeMinutes(of work: Work, id: Int) async -> Int? {
+        if let minutes = work.episodeRunTime?.first?.nonZero { return minutes }
+        guard let last = work.lastEpisodeToAir else { return nil }
+        let season: Season? = try? await HTTP.load(request("tv/\(id)/season/\(last.seasonNumber)"))
+        // episodes still to come have no length
+        let lengths = (season?.episodes ?? []).compactMap { $0.runtime?.nonZero }.sorted()
+        return lengths.isEmpty ? last.runtime?.nonZero : lengths[lengths.count / 2]
     }
 
     private func path(for type: MediaType) -> String { type == .movie ? "movie" : "tv" }
@@ -91,11 +101,18 @@ private extension TMDBClient {
         let runtime: Int?
         let status: String?
         let numberOfEpisodes: Int?
-        /// empty for most of the newer shows
+        /// empty for most shows, even the old ones
         let episodeRunTime: [Int]?
         let lastEpisodeToAir: Episode?
 
-        struct Episode: Decodable { let runtime: Int? }
+        struct Episode: Decodable {
+            let seasonNumber: Int
+            let runtime: Int?
+        }
+    }
+
+    struct Season: Decodable {
+        let episodes: [Work.Episode]
     }
 
     /// `/genre/movie/list` and `/genre/tv/list` together
