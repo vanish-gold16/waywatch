@@ -1,0 +1,83 @@
+//
+//  ProgressSection.swift
+//  waywatch
+//
+//  How far the user is and how long it took. Only for works in the library
+//
+import SwiftData
+import SwiftUI
+
+struct ProgressSection: View {
+
+    let item: LibraryItem
+    @Binding var isLogging: Bool
+
+    @Environment(\.modelContext) private var modelContext
+    @FocusState private var isEditingProgress: Bool
+
+    var body: some View {
+        Section("Progress") {
+            if let unit = item.type.unit {
+                unitsRow(unit)
+            }
+            if let title = quickLogTitle {
+                Button(title, systemImage: "checkmark.circle") { quickLog() }
+            }
+            Button("Log Time", systemImage: "clock.badge.checkmark") { isLogging = true }
+            if !(item.sessions ?? []).isEmpty {
+                NavigationLink {
+                    SessionsView(item: item)
+                } label: {
+                    LabeledContent("Time Spent", value: item.secondsSpent.timeSpent)
+                }
+            }
+        }
+        .monospacedDigit()
+        .sensoryFeedback(.success, trigger: item.sessions?.count)
+        .toolbar {
+            // the number pad has no key of its own to close it
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { isEditingProgress = false }
+            }
+        }
+    }
+
+    private func unitsRow(_ unit: String) -> some View {
+        VStack(alignment: .leading, spacing: Waywatch.Space.x2) {
+            LabeledContent("\(unit.capitalized)s") {
+                HStack(spacing: Waywatch.Space.x1) {
+                    TextField("0", value: progress, format: .number)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .focused($isEditingProgress)
+                        .foregroundStyle(.tint)
+                        .accessibilityLabel("\(unit.capitalized)s finished")
+                    if let count = item.unitCount { Text("of \(count)") }
+                }
+            }
+            if let count = item.unitCount, count > 0 {
+                ProgressView(value: Double(min(item.progress, count)), total: Double(count))
+            }
+        }
+    }
+
+    private var progress: Binding<Int> {
+        Binding { item.progress } set: { modelContext.setProgress($0, of: item) }
+    }
+
+    // MARK: - One tap instead of the sheet
+
+    /// Offered only when the length is known, so that the journal gets a real number
+    private var quickLogTitle: String? {
+        guard item.unitMinutes != nil, item.status != .completed else { return nil }
+        if let unit = item.type.unit { return "Finished \(unit.capitalized) \(item.progress + 1)" }
+        return item.type == .album ? "Listened Today" : "Watched Today"
+    }
+
+    private func quickLog() {
+        guard let minutes = item.unitMinutes else { return }
+        let hasUnits = item.type.unit != nil
+        modelContext.log(Session(seconds: minutes * 60, units: hasUnits ? 1 : 0), for: item, finishes: !hasUnits)
+    }
+}

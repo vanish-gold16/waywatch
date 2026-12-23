@@ -16,6 +16,8 @@ struct MediaDetailView: View {
     @Query private var sameId: [LibraryItem]
 
     @State private var isRating = false
+    @State private var isLogging = false
+    @State private var isRemoving = false
 
     init(media: Media) {
         self.media = media
@@ -28,6 +30,9 @@ struct MediaDetailView: View {
     var body: some View {
         List {
             header
+            if let item {
+                ProgressSection(item: item, isLogging: $isLogging)
+            }
             if let item, let score = item.score {
                 scoreSection(score, marks: item.marks)
             }
@@ -44,14 +49,32 @@ struct MediaDetailView: View {
             if item != nil {
                 Menu("More", systemImage: "ellipsis") {
                     Button("Remove from Library", systemImage: "trash", role: .destructive) {
-                        modelContext.removeFromLibrary(media)
+                        // time in the journal can't be found again, unlike the work itself
+                        if item?.sessions?.isEmpty == false {
+                            isRemoving = true
+                        } else {
+                            modelContext.removeFromLibrary(media)
+                        }
                     }
                 }
+                .removalDialog(for: item, isPresented: $isRemoving)
             }
         }
+        .task(id: item?.persistentModelID) { await loadLength() }
         .sheet(isPresented: $isRating) {
             RatingSheet(media: media, marks: item?.marks ?? [])
         }
+        .sheet(isPresented: $isLogging) {
+            if let item { LogSheet(item: item) }
+        }
+    }
+
+    /// Search results come without the length, so it is asked for once the work is in the library
+    private func loadLength() async {
+        guard let item, item.unitMinutes == nil || (item.type.unit != nil && item.unitCount == nil) else { return }
+        // nobody waits for it, and the next opening tries again
+        guard let length = try? await Catalog.length(of: media), !Task.isCancelled else { return }
+        modelContext.setLength(length, of: item)
     }
 
     // MARK: - Header
@@ -124,6 +147,9 @@ struct MediaDetailView: View {
             }
             if let addedAt = item?.addedAt {
                 LabeledContent("Added", value: addedAt.formatted(.dateTime.day().month().year().locale(.interface)))
+            }
+            if let finishedAt = item?.finishedAt {
+                LabeledContent("Finished", value: finishedAt.formatted(.dateTime.day().month().year().locale(.interface)))
             }
             Link(destination: media.sourceURL) {
                 Label("Open in \(media.type.sourceName)", systemImage: "arrow.up.right")

@@ -14,6 +14,7 @@ struct RankedView: View {
 
     @State private var filter: MediaType?
     @State private var rating: LibraryItem?
+    @State private var removing: LibraryItem?
 
     var body: some View {
         NavigationStack {
@@ -44,6 +45,7 @@ struct RankedView: View {
             .sheet(item: $rating) { item in
                 RatingSheet(media: item.media, marks: item.marks)
             }
+            .removalDialog(for: removing, isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } })
         }
     }
 
@@ -81,7 +83,12 @@ struct RankedView: View {
                 .tint(.accentColor)
         }
         .swipeActions(edge: .trailing) {
-            Button("Remove", systemImage: "trash", role: .destructive) { modelContext.removeFromLibrary(item.media) }
+            // the red role would take the row away before the question is answered
+            let hasTime = item.sessions?.isEmpty == false
+            Button("Remove", systemImage: "trash", role: hasTime ? nil : .destructive) {
+                if hasTime { removing = item } else { modelContext.removeFromLibrary(item.media) }
+            }
+            .tint(.red)
         }
     }
 
