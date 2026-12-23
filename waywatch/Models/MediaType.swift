@@ -52,6 +52,15 @@ enum MediaType: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// What progress is counted in: "episode"; nil for works taken as a whole
+    var unit: String? {
+        switch self {
+        case .show, .anime: "episode"
+        case .manga: "chapter"
+        case .movie, .game, .album: nil
+        }
+    }
+
     /// Width to height
     var posterAspect: CGFloat {
         switch self {
