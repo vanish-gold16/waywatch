@@ -20,6 +20,7 @@ struct ChaptersView: View {
     @State private var start: ReadingStart?
     @State private var size = 0
     @State private var isDeleting = false
+    @State private var isUnlinking = false
 
     private var downloads: Downloads { .shared }
 
@@ -90,16 +91,21 @@ struct ChaptersView: View {
                     }
                     Button("Delete All Downloads", systemImage: "trash", role: .destructive) { isDeleting = true }
                 }
-                Button("Unlink from MangaLib", systemImage: "personalhotspot.slash", role: .destructive) {
-                    modelContext.link(item, to: nil)
-                    dismiss()
-                }
+                Button("Unlink from MangaLib", systemImage: "personalhotspot.slash", role: .destructive) { isUnlinking = true }
             }
         }
         .confirmationDialog("Delete all downloaded chapters?", isPresented: $isDeleting, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { downloads.delete(chapters ?? [], of: slug) }
         } message: {
             Text("They can be downloaded again while the site has them.")
+        }
+        .confirmationDialog("Unlink from MangaLib?", isPresented: $isUnlinking, titleVisibility: .visible) {
+            Button("Unlink", role: .destructive) {
+                modelContext.link(item, to: nil)
+                dismiss()
+            }
+        } message: {
+            Text("Downloaded chapters and the marks on read ones are deleted. The progress and the time stay.")
         }
         .onChange(of: savedCount, initial: true) { size = savedCount > 0 ? ReadingStore.size(of: slug) : 0 }
         .fullScreenCover(item: $start) { ReaderView(item: item, slug: slug, start: $0) }

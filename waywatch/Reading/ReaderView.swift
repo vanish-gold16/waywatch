@@ -67,6 +67,8 @@ struct ReaderView: View {
     @State private var clock = ReadingClock()
     @State private var session: Session?
     @State private var finishedCount = 0
+    /// `clock.seconds` at the last writing
+    @State private var writtenSeconds = 0.0
     @State private var dimming: Task<Void, Never>?
 
     private struct Content {
@@ -105,6 +107,8 @@ struct ReaderView: View {
             signOfLife()
             // pages turn to the end as a whole; in the strip `end` itself reports that it is seen
             if position >= 1 { finish() }
+            // a crash in the middle must not take the whole evening with it
+            if clock.seconds - writtenSeconds >= 60 { save() }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { signOfLife() } else { stop() }
@@ -280,11 +284,16 @@ struct ReaderView: View {
     private func stop() {
         dimming?.cancel()
         clock.pause()
+        save()
+    }
+
+    private func save() {
         if content != nil { modelContext.savePlace(position, in: chapter, of: item) }
         writeDown()
     }
 
     private func writeDown() {
+        writtenSeconds = clock.seconds
         session = modelContext.saveReading(session, seconds: Int(clock.seconds), units: finishedCount, of: item)
     }
 }
