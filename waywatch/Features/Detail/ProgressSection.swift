@@ -23,7 +23,9 @@ struct ProgressSection: View {
             if let title = quickLogTitle {
                 Button(title, systemImage: "checkmark.circle") { quickLog() }
             }
+            // on the section itself it would work once for every row, and so would the toolbar below
             Button("Log Time", systemImage: "clock.badge.checkmark") { isLogging = true }
+                .sensoryFeedback(.success, trigger: item.sessions?.count)
             if !(item.sessions ?? []).isEmpty {
                 NavigationLink {
                     SessionsView(item: item)
@@ -33,14 +35,6 @@ struct ProgressSection: View {
             }
         }
         .monospacedDigit()
-        .sensoryFeedback(.success, trigger: item.sessions?.count)
-        .toolbar {
-            // the number pad has no key of its own to close it
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { isEditingProgress = false }
-            }
-        }
     }
 
     private func unitsRow(_ unit: String) -> some View {
@@ -53,6 +47,13 @@ struct ProgressSection: View {
                         .focused($isEditingProgress)
                         .foregroundStyle(.tint)
                         .accessibilityLabel("\(unit.capitalized)s finished")
+                        .toolbar {
+                            // the number pad has no key of its own to close it
+                            ToolbarItemGroup(placement: .keyboard) {
+                                Spacer()
+                                Button("Done") { isEditingProgress = false }
+                            }
+                        }
                     if let count = item.unitCount { Text("of \(count)") }
                 }
             }

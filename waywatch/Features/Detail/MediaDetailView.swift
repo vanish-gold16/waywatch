@@ -54,8 +54,7 @@ struct MediaDetailView: View {
             if item != nil {
                 Menu("More", systemImage: "ellipsis") {
                     Button("Remove from Library", systemImage: "trash", role: .destructive) {
-                        // time in the journal can't be found again, unlike the work itself
-                        if item?.sessions?.isEmpty == false {
+                        if item?.asksBeforeRemoval == true {
                             isRemoving = true
                         } else {
                             modelContext.removeFromLibrary(media)

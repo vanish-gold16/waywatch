@@ -84,9 +84,9 @@ struct RankedView: View {
         }
         .swipeActions(edge: .trailing) {
             // the red role would take the row away before the question is answered
-            let hasTime = item.sessions?.isEmpty == false
-            Button("Remove", systemImage: "trash", role: hasTime ? nil : .destructive) {
-                if hasTime { removing = item } else { modelContext.removeFromLibrary(item.media) }
+            let asks = item.asksBeforeRemoval
+            Button("Remove", systemImage: "trash", role: asks ? nil : .destructive) {
+                if asks { removing = item } else { modelContext.removeFromLibrary(item.media) }
             }
             .tint(.red)
         }
