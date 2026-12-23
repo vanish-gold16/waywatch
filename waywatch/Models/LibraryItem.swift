@@ -156,7 +156,7 @@ extension ModelContext {
 
     func removeFromLibrary(_ media: Media) {
         if let item = libraryItem(for: media) {
-            if let slug = item.readingSlug { ReadingStore.deleteEverything(of: slug) }
+            if let slug = item.readingSlug { forgetFiles(of: slug) }
             delete(item)
         }
         saveNow()

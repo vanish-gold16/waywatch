@@ -12,12 +12,18 @@ extension ModelContext {
     /// nil unlinks. The progress stays, but marks on chapters belong to the site and go away
     func link(_ item: LibraryItem, to slug: String?) {
         guard slug != item.readingSlug else { return }
-        if let old = item.readingSlug { ReadingStore.deleteEverything(of: old) }
+        if let old = item.readingSlug { forgetFiles(of: old) }
         item.readingSlug = slug
         item.readChapters = []
         item.openChapter = nil
         item.openPosition = 0
         saveNow()
+    }
+
+    /// Downloads first: a chapter on its way would create the folder again
+    func forgetFiles(of slug: String) {
+        Downloads.shared.cancelAll(of: slug)
+        ReadingStore.deleteEverything(of: slug)
     }
 
     func savePlace(_ position: Double, in chapter: Chapter, of item: LibraryItem) {

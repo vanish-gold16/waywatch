@@ -10,6 +10,7 @@ import SwiftUI
 struct RootView: View {
 
     @State private var selectedTab: AppTab = .home
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -27,6 +28,13 @@ struct RootView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: Downloads.shared.appDidBecomeActive()
+            case .background: Downloads.shared.appDidEnterBackground()
+            default: break
+            }
+        }
     }
 }
 

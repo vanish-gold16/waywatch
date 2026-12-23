@@ -96,7 +96,7 @@ struct ReaderView: View {
             }
         }
         .overlay(alignment: .top) { if areControlsVisible { topBar } }
-        .overlay(alignment: .bottom) { if areControlsVisible, let content { bottomBar(content) } }
+        .overlay(alignment: .bottom) { if areControlsVisible, content != nil || failure != nil { bottomBar } }
         .environment(\.colorScheme, .dark)
         .statusBarHidden(!areControlsVisible)
         .persistentSystemOverlays(areControlsVisible ? .automatic : .hidden)
@@ -167,18 +167,19 @@ struct ReaderView: View {
         .transition(.opacity)
     }
 
-    private func bottomBar(_ content: Content) -> some View {
+    private var bottomBar: some View {
         HStack {
             Button("Previous Chapter", systemImage: "chevron.backward.2") { if let previous { open(previous) } }
                 .disabled(previous == nil)
             Spacer()
-            let page = min(Int(position * Double(content.pages.count)) + 1, content.pages.count)
-            Text("\(page) of \(content.pages.count)")
-                .font(.subheadline)
-                .monospacedDigit()
-                .padding(.horizontal, Waywatch.Space.x4)
-                .padding(.vertical, Waywatch.Space.x2)
-                .glassEffect(Self.glass)
+            if let count = content?.pages.count {
+                Text("\(min(Int(position * Double(count)) + 1, count)) of \(count)")
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .padding(.horizontal, Waywatch.Space.x4)
+                    .padding(.vertical, Waywatch.Space.x2)
+                    .glassEffect(Self.glass)
+            }
             Spacer()
             Button("Next Chapter", systemImage: "chevron.forward.2") { if let next { open(next) } }
                 .disabled(next == nil)
@@ -236,7 +237,6 @@ struct ReaderView: View {
     private var previous: Chapter? { place.flatMap { chapters[..<$0].last { !$0.isLocked } } }
 
     private func open(_ other: Chapter) {
-        modelContext.savePlace(0, in: other, of: item)
         content = nil
         failure = nil
         position = 0
@@ -250,6 +250,8 @@ struct ReaderView: View {
             let pages = try await ReadingStore.pages(of: chapter, slug: slug)
             guard !Task.isCancelled else { return }
             content = Content(pages: pages, images: PageImages(chapter: chapter, slug: slug))
+            // only now: a chapter that didn't open must not take the place of the one before
+            modelContext.savePlace(position, in: chapter, of: item)
         } catch {
             if !Task.isCancelled { failure = error.localizedDescription }
         }
