@@ -24,12 +24,26 @@ struct TMDBClient: MediaSource {
         return try await load(path, type: type, query: [URLQueryItem(name: "page", value: String(page))])
     }
 
+    func length(of media: Media) async throws -> MediaLength {
+        let work: Work = try await HTTP.load(request("\(path(for: media.type))/\(media.sourceId)"))
+        guard media.type == .show else { return MediaLength(minutes: work.runtime?.nonZero) }
+        return MediaLength(
+            // while a show is running the number only covers what is out
+            units: work.status == "Ended" || work.status == "Canceled" ? work.numberOfEpisodes?.nonZero : nil,
+            minutes: work.episodeRunTime?.first?.nonZero ?? work.lastEpisodeToAir?.runtime?.nonZero
+        )
+    }
+
     private func path(for type: MediaType) -> String { type == .movie ? "movie" : "tv" }
 
-    private func load(_ path: String, type: MediaType, query: [URLQueryItem]) async throws -> [Media] {
+    private func request(_ path: String, query: [URLQueryItem] = []) -> URLRequest {
         var request = URLRequest(url: Self.baseURL.appending(path: path).appending(queryItems: query))
         request.setValue("Bearer \(Secrets.tmdbToken)", forHTTPHeaderField: "Authorization")
-        let page: Page = try await HTTP.load(request)
+        return request
+    }
+
+    private func load(_ path: String, type: MediaType, query: [URLQueryItem]) async throws -> [Media] {
+        let page: Page = try await HTTP.load(request(path, query: query))
         return page.results.filter { !$0.isAnime }.map { media(from: $0, type: type) }
     }
 
@@ -70,6 +84,18 @@ private extension TMDBClient {
 
         /// Japanese animation
         var isAnime: Bool { originalLanguage == "ja" && genreIds.contains(16) }
+    }
+
+    /// `/movie/{id}` and `/tv/{id}`; each sends its own half of these
+    struct Work: Decodable {
+        let runtime: Int?
+        let status: String?
+        let numberOfEpisodes: Int?
+        /// empty for most of the newer shows
+        let episodeRunTime: [Int]?
+        let lastEpisodeToAir: Episode?
+
+        struct Episode: Decodable { let runtime: Int? }
     }
 
     /// `/genre/movie/list` and `/genre/tv/list` together

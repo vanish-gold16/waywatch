@@ -16,6 +16,20 @@ protocol MediaSource {
     func search(_ query: String, type: MediaType) async throws -> [Media]
     /// Pages start at 1; an empty array means there is nothing further
     func list(_ list: CatalogList, type: MediaType, page: Int) async throws -> [Media]
+    func length(of media: Media) async throws -> MediaLength
+}
+
+/// How long a work is, as far as its source knows
+struct MediaLength {
+    /// Episodes or chapters
+    var units: Int? = nil
+    /// Length of one episode, or of the whole movie or album
+    var minutes: Int? = nil
+}
+
+extension MediaSource {
+    /// IGDB has no single length for a game
+    func length(of media: Media) async throws -> MediaLength { MediaLength() }
 }
 
 enum SourceError: LocalizedError {
@@ -42,6 +56,11 @@ enum HTTP {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return try decoder.decode(Answer.self, from: data)
     }
+}
+
+extension Int {
+    /// Sources write 0 when they don't know
+    var nonZero: Int? { self == 0 ? nil : self }
 }
 
 extension String {

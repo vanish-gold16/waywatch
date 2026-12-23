@@ -35,16 +35,27 @@ struct AniListClient: MediaSource {
         }
         """
 
-    private func load(type: MediaType, sort: String, page: Int, search: String?) async throws -> [Media] {
+    func length(of media: Media) async throws -> MediaLength {
+        let request = try request(Self.lengthQuery, variables: ["id": media.sourceId])
+        let answer: LengthAnswer = try await HTTP.load(request)
+        let work = answer.data.Media
+        return MediaLength(units: work.episodes ?? work.chapters, minutes: work.duration)
+    }
+
+    private static let lengthQuery = "query ($id: Int) { Media(id: $id) { episodes duration chapters } }"
+
+    private func request(_ query: String, variables: some Encodable) throws -> URLRequest {
         var request = URLRequest(url: Self.url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        // `search` stays out when there is none: an explicit null would be searched for
-        request.httpBody = try JSONEncoder().encode(Body(
-            query: Self.query,
-            variables: .init(type: type == .manga ? "MANGA" : "ANIME", sort: [sort], page: page, search: search)
-        ))
+        request.httpBody = try JSONEncoder().encode(Body(query: query, variables: variables))
+        return request
+    }
 
+    private func load(type: MediaType, sort: String, page: Int, search: String?) async throws -> [Media] {
+        // `search` stays out when there is none: an explicit null would be searched for
+        let variables = ListVariables(type: type == .manga ? "MANGA" : "ANIME", sort: [sort], page: page, search: search)
+        let request = try request(Self.query, variables: variables)
         let answer: Answer = try await HTTP.load(request)
         return answer.data.Page.media.map { item in
             Media(
@@ -65,16 +76,24 @@ struct AniListClient: MediaSource {
 
 private extension AniListClient {
 
-    struct Body: Encodable {
+    struct Body<Variables: Encodable>: Encodable {
         let query: String
         let variables: Variables
+    }
 
-        struct Variables: Encodable {
-            let type: String
-            let sort: [String]
-            let page: Int
-            let search: String?
-        }
+    struct ListVariables: Encodable {
+        let type: String
+        let sort: [String]
+        let page: Int
+        let search: String?
+    }
+
+    struct LengthAnswer: Decodable {
+        let data: Content
+
+        struct Content: Decodable { let Media: Work }
+        /// anime has the first two, manga the last; an unfinished work has neither count
+        struct Work: Decodable { let episodes: Int?; let duration: Int?; let chapters: Int? }
     }
 
     struct Answer: Decodable {

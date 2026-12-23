@@ -21,6 +21,10 @@ enum Catalog {
         try await source(for: type).search(query, type: type)
     }
 
+    static func length(of media: Media) async throws -> MediaLength {
+        try await source(for: media.type).length(of: media)
+    }
+
     /// First pages are kept until the app is closed, so that moving between filters
     /// on the home screen doesn't use up the sources' limits
     private static var firstPages: [String: [Media]] = [:]

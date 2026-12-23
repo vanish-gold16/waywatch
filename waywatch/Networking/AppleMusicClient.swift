@@ -49,6 +49,16 @@ struct AppleMusicClient: MediaSource {
         }
     }
 
+    func length(of media: Media) async throws -> MediaLength {
+        let url = URL(string: "https://itunes.apple.com/lookup")!.appending(queryItems: [
+            URLQueryItem(name: "id", value: String(media.sourceId)),
+            URLQueryItem(name: "entity", value: "song"),
+        ])
+        let answer: LookupAnswer = try await HTTP.load(URLRequest(url: url))
+        let milliseconds = answer.results.reduce(0) { $0 + ($1.trackTimeMillis ?? 0) }
+        return MediaLength(minutes: Int((Double(milliseconds) / 60_000).rounded()).nonZero)
+    }
+
     /// The size is a part of the address, and any other can be asked for
     private static func largeArtwork(_ url: String?) -> URL? {
         url.flatMap { URL(string: $0.replacing("100x100bb", with: "600x600bb")) }
@@ -70,6 +80,13 @@ private extension AppleMusicClient {
             let releaseDate: String?
             let primaryGenreName: String?
         }
+    }
+
+    /// The album itself comes first, then its songs; only songs have a length
+    struct LookupAnswer: Decodable {
+        let results: [Entry]
+
+        struct Entry: Decodable { let trackTimeMillis: Int? }
     }
 
     struct ChartAnswer: Decodable {
