@@ -22,6 +22,7 @@ struct MediaDetailView: View {
     @State private var isRemoving = false
     @State private var isLinking = false
     @State private var reading: ReadingStart?
+    @State private var isReadingBook = false
 
     init(media: Media) {
         self.media = media
@@ -41,7 +42,7 @@ struct MediaDetailView: View {
                 WatchingSection(item: item, isLinking: $isLinking)
             }
             if let item, media.type == .book {
-                BookSection(item: item)
+                BookSection(item: item, isReading: $isReadingBook)
             }
             if let item {
                 ProgressSection(item: item, isLogging: $isLogging)
@@ -89,6 +90,9 @@ struct MediaDetailView: View {
         }
         .fullScreenCover(item: $reading) { start in
             if let item, let link = item.readingLink { ReaderView(item: item, link: link, start: start) }
+        }
+        .fullScreenCover(isPresented: $isReadingBook) {
+            if let item, let file = item.bookURL { BookReaderView(item: item, file: file) }
         }
     }
 

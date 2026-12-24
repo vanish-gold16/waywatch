@@ -103,7 +103,9 @@ class LibraryItem {
         }
         if newStatus == .progress, startedAt == nil { startedAt = date }
         if newStatus == .planned { startedAt = nil }
+        let isFinishing = newStatus == .completed && status != .completed
         status = newStatus
+        if isFinishing { moveBookmark() }
     }
 }
 
@@ -168,6 +170,7 @@ extension ModelContext {
         }
         // an evening from the past can turn out to be the first one
         if let startedAt = item.startedAt { item.startedAt = min(startedAt, session.date) }
+        if session.units > 0 { item.moveBookmark() }
         saveNow()
     }
 
@@ -199,7 +202,10 @@ extension ModelContext {
     }
 
     func setProgress(_ progress: Int, of item: LibraryItem) {
+        // the field writes the same number again when it is only looked at
+        guard item.progress != max(0, progress) else { return }
         item.progress = max(0, progress)
+        item.moveBookmark()
         saveNow()
     }
 
