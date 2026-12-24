@@ -66,6 +66,9 @@ extension Int {
 }
 
 extension String {
+    /// Sites write an empty line when there is nothing to say
+    var nonEmpty: String? { isEmpty ? nil : self }
+
     /// "1999-10-15" -> 1999
     var leadingYear: Int? { split(separator: "-").first.flatMap { Int($0) } }
 

@@ -13,6 +13,14 @@ enum WatchingStore {
 
     private static func folder(of release: Int) -> URL { root.appending(path: String(release)) }
 
+    /// Only the first site gives videos, and its folders are plain numbers
+    private static func folder(of release: ReleaseLink) -> URL {
+        switch release.site {
+        case .aniLibria: folder(of: release.id)
+        case .animeLib: root.appending(path: "animelib-\(release.id)")
+        }
+    }
+
     private static func makeFolder(_ url: URL) throws {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         // everything here can be downloaded again, so it has no place in a backup
@@ -23,27 +31,27 @@ enum WatchingStore {
     }
 
     /// Unlinked or removed from the library
-    static func deleteEverything(of release: Int) {
+    static func deleteEverything(of release: ReleaseLink) {
         try? FileManager.default.removeItem(at: folder(of: release))
     }
 
     // MARK: - List of episodes
 
-    private static func listFile(of release: Int) -> URL { folder(of: release).appending(path: "episodes.json") }
+    private static func listFile(of release: ReleaseLink) -> URL { folder(of: release).appending(path: "episodes.json") }
 
     /// Kept, so that the list opens without a connection
-    static func episodes(of release: Int) -> [Episode]? {
+    static func episodes(of release: ReleaseLink) -> [Episode]? {
         guard let data = try? Data(contentsOf: listFile(of: release)) else { return nil }
         return try? JSONDecoder().decode([Episode].self, from: data)
     }
 
-    static func save(_ episodes: [Episode], of release: Int) throws {
+    static func save(_ episodes: [Episode], of release: ReleaseLink) throws {
         try makeFolder(folder(of: release))
         try JSONEncoder().encode(episodes).write(to: listFile(of: release), options: .atomic)
     }
 
     /// A new episode comes out once a week, so an hour is fresh enough
-    static func isFresh(_ release: Int) -> Bool {
+    static func isFresh(_ release: ReleaseLink) -> Bool {
         let date = try? listFile(of: release).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         return date.map { $0.distance(to: .now) < 3600 } ?? false
     }

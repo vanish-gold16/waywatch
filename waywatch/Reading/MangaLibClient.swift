@@ -2,8 +2,7 @@
 //  MangaLibClient.swift
 //  waywatch
 //
-//  MangaLib: search, chapters and pages. The API has no documentation, so the fields
-//  come from its real answers.
+//  MangaLib: search, chapters and pages
 //
 import Foundation
 
@@ -11,22 +10,18 @@ final class MangaLibClient {
 
     static let shared = MangaLibClient()
 
-    private static let api = URL(string: "https://api.lib.social/api/")!
     private static let site = "https://mangalib.me/"
-    /// MangaLib among the sites that share this API
-    private static let siteId = "1"
 
-    private let guest = Guest(name: "waywatch/1.0 (personal reader)")
-    private var apiTurn = Turn(every: .seconds(1))
+    private let api = LibSocial.mangaLib
     private var imageTurn = Turn(every: .milliseconds(350))
     private var imageServer: String?
 
     // MARK: - Titles
 
     func search(_ query: String) async throws -> [SiteTitle] {
-        let titles: [TitleAnswer] = try await load("manga", query: [
+        let titles: [TitleAnswer] = try await api.load("manga", query: [
             URLQueryItem(name: "q", value: query),
-            URLQueryItem(name: "site_id[]", value: Self.siteId),
+            URLQueryItem(name: "site_id[]", value: String(api.siteId)),
         ])
         return titles.map { title in
             SiteTitle(
@@ -43,7 +38,7 @@ final class MangaLibClient {
     // MARK: - Chapters
 
     func chapters(of slug: String) async throws -> [Chapter] {
-        let chapters: [ChapterAnswer] = try await load("manga/\(slug)/chapters")
+        let chapters: [ChapterAnswer] = try await api.load("manga/\(slug)/chapters")
         // when a chapter has several translations, stay with the one that has the most chapters
         let counts = chapters.flatMap(\.branches).reduce(into: [Int?: Int]()) { $0[$1.branchId, default: 0] += 1 }
         return chapters.compactMap { chapter in
@@ -64,7 +59,7 @@ final class MangaLibClient {
     func pages(of chapter: Chapter, slug: String) async throws -> [Page] {
         var query = [URLQueryItem(name: "number", value: chapter.number), URLQueryItem(name: "volume", value: chapter.volume)]
         if let branch = chapter.branch { query.append(URLQueryItem(name: "branch_id", value: String(branch))) }
-        let answer: PagesAnswer = try await load("manga/\(slug)/chapter", query: query)
+        let answer: PagesAnswer = try await api.load("manga/\(slug)/chapter", query: query)
         let pages = (answer.pages ?? []).map { page in
             Page(number: page.slug, path: page.url, width: page.width ?? 0, height: page.height ?? 0)
         }
@@ -91,34 +86,18 @@ final class MangaLibClient {
         request.setValue("image/*", forHTTPHeaderField: "Accept")
         // the site gives its pictures only to its own pages, `AsyncImage` gets a refusal
         request.setValue(Self.site, forHTTPHeaderField: "Referer")
-        let data = try await guest.send(request)
+        let data = try await LibSocial.guest.send(request)
         guard !data.isEmpty else { throw URLError(.zeroByteResource) }
         return data
     }
 
     private func currentImageServer() async throws -> String {
         if let imageServer { return imageServer }
-        let constants: ConstantsAnswer = try await load("constants", query: [URLQueryItem(name: "fields[]", value: "imageServers")])
-        let server = constants.imageServers.first { $0.id == "main" && $0.siteIds.contains(Int(Self.siteId)!) }
+        let constants: ConstantsAnswer = try await api.load("constants", query: [URLQueryItem(name: "fields[]", value: "imageServers")])
+        let server = constants.imageServers.first { $0.id == "main" && $0.siteIds.contains(api.siteId) }
         guard let server else { throw ReadingError.noPages }
         imageServer = server.url
         return server.url
-    }
-
-    // MARK: - Requests
-
-    private func load<Answer: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> Answer {
-        var url = Self.api.appending(path: path)
-        if !query.isEmpty { url.append(queryItems: query) }
-        var request = URLRequest(url: url)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(Self.siteId, forHTTPHeaderField: "Site-Id")
-        try await Task.sleep(until: apiTurn.take(), clock: .continuous)
-        let data = try await guest.send(request)
-
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return try decoder.decode(Envelope<Answer>.self, from: data).data
     }
 
     /// "2027-01-07T17:00:00.000000Z"
@@ -137,16 +116,9 @@ enum ReadingError: LocalizedError, LastingError {
     }
 }
 
-private extension String {
-    var nonEmpty: String? { isEmpty ? nil : self }
-}
-
 // MARK: - Answers
 
 private extension MangaLibClient {
-
-    /// Every answer is wrapped into "data"
-    struct Envelope<Content: Decodable>: Decodable { let data: Content }
 
     struct TitleAnswer: Decodable {
         let slugUrl: String

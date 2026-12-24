@@ -1,0 +1,134 @@
+//
+//  Sitting.swift
+//  waywatch
+//
+//  What is on now, and what it writes into the library: the place, the progress and the time.
+//  Both players report to it
+//
+import Foundation
+import SwiftData
+
+final class Sitting {
+
+    let item: LibraryItem
+    let release: ReleaseLink
+    let episodes: [Episode]
+    private let context: ModelContext
+
+    private(set) var episode: Episode
+    private(set) var second: Double
+    /// as the player has measured it
+    private var length: Double?
+    /// the line where the ending starts is behind
+    private var isFinished = false
+
+    /// Ticks come every second, so a longer silence is not watching
+    private var clock = ReadingClock(patience: 5)
+    /// One for as long as the player is open, however many episodes are watched
+    private var session: Session?
+    private var finishedCount = 0
+    private var savedSeconds = 0.0
+    private var savedPlace: Double
+
+    /// Episodes started one after another without anybody touching the player
+    private var untouched = 0
+    private static let untouchedLimit = 3
+
+    init(_ episode: Episode, at second: Double, in episodes: [Episode], of item: LibraryItem, on release: ReleaseLink,
+         context: ModelContext) {
+        self.episode = episode
+        self.second = second
+        self.savedPlace = second
+        self.episodes = episodes
+        self.item = item
+        self.release = release
+        self.context = context
+    }
+
+    // MARK: - Episodes
+
+    var next: Episode? { episodes.firstIndex(of: episode).flatMap { episodes.dropFirst($0 + 1).first } }
+
+    /// The ending is on, so it is time to offer the next one
+    var isAtEnd: Bool { isFinished && second >= finishLine }
+
+    /// The user has asked for this episode
+    func start(_ episode: Episode) {
+        untouched = 0
+        change(to: episode)
+    }
+
+    /// The last one has ended by itself. Stops after a few: whoever fell asleep didn't watch
+    /// the whole season
+    func startNext() -> Episode? {
+        guard let next, untouched < Self.untouchedLimit else { return nil }
+        untouched += 1
+        change(to: next)
+        return next
+    }
+
+    private func change(to episode: Episode) {
+        pause()
+        self.episode = episode
+        second = 0
+        savedPlace = 0
+        length = nil
+        isFinished = false
+    }
+
+    // MARK: - Time
+
+    /// Once a second, and after the slider was moved
+    func tick(at second: Double, of length: Double? = nil, isPlaying: Bool) {
+        guard second.isFinite else { return }
+        self.second = second
+        if let length, length.isFinite, length > 0 { self.length = length }
+        // while the video is loading nobody watches it
+        if isPlaying { clock.touch() } else { clock.pause() }
+
+        // moving the slider there and back doesn't finish an episode
+        if !isFinished, isPlaying, second >= finishLine {
+            isFinished = true
+            if context.finish(episode, in: episodes, of: item) { finishedCount += 1 }
+            save()
+        } else if abs(second - savedPlace) >= 10 || clock.seconds - savedSeconds >= 60 {
+            // the app can be stopped at any moment
+            save()
+        }
+    }
+
+    /// Paused, or the player is about to be closed
+    func pause() {
+        clock.pause()
+        save()
+    }
+
+    /// The ending is not worth staying for, and neither are the last minutes where nobody has marked it
+    private var finishLine: Double {
+        let length = length ?? episode.seconds ?? .infinity
+        if let ending = episode.ending, ending.start > length / 2, ending.start < length { return ending.start }
+        return length * 0.9
+    }
+
+    private func save() {
+        if !isFinished, second >= 10 {
+            context.savePlace(second, in: episode, of: item)
+            savedPlace = second
+        }
+        session = context.saveSitting(session, seconds: Int(clock.seconds), units: finishedCount, of: item)
+        savedSeconds = clock.seconds
+    }
+
+    // MARK: - Translation
+
+    /// The team picked for this title, or the one picked last anywhere
+    var translations: [String] {
+        [item.translation, UserDefaults.standard.string(forKey: Translation.usualKey)].compactMap(\.self)
+    }
+
+    func choose(_ translation: Translation) {
+        UserDefaults.standard.set(translation.team, forKey: Translation.usualKey)
+        item.translation = translation.team
+        context.saveNow()
+    }
+}

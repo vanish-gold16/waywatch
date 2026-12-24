@@ -6,7 +6,7 @@
 //
 import Foundation
 
-final class AniLibriaClient {
+final class AniLibriaClient: EpisodeSource {
 
     static let shared = AniLibriaClient()
 
@@ -27,6 +27,7 @@ final class AniLibriaClient {
                 kind: release.type?.value,
                 year: release.year,
                 episodeCount: release.episodesTotal,
+                aniListId: nil,
                 malId: release.mal?.id,
                 cover: release.poster?.optimized?.preview.flatMap { URL(string: $0, relativeTo: Self.site)?.absoluteURL }
             )
@@ -44,6 +45,7 @@ final class AniLibriaClient {
                 number: episode.ordinal,
                 name: episode.name?.nonEmpty,
                 seconds: episode.duration.flatMap { $0 > 0 ? $0 : nil },
+                note: nil,
                 opening: episode.opening?.span,
                 ending: episode.ending?.span,
                 streams: streams.compactMapValues { $0.flatMap { URL(string: $0) } }
@@ -73,10 +75,6 @@ enum WatchingError: LocalizedError {
         case .noVideo: "The site has no video for this episode."
         }
     }
-}
-
-private extension String {
-    var nonEmpty: String? { isEmpty ? nil : self }
 }
 
 // MARK: - Answers

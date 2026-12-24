@@ -9,21 +9,41 @@ import SwiftData
 
 extension ModelContext {
 
-    /// nil unlinks. The progress and the time stay
-    func link(_ item: LibraryItem, toRelease release: Int?) {
-        guard release != item.releaseId else { return }
-        if let old = item.releaseId { forgetFiles(ofRelease: old) }
-        item.releaseId = release
+    /// From now on the episodes come from here. The title on the other site isn't forgotten:
+    /// what was downloaded from there is still good
+    func watch(_ item: LibraryItem, on release: ReleaseLink) {
+        guard release != item.release else { return }
+        if let old = item.release(on: release.site), old != release { forgetFiles(of: old) }
+        // it is the same episode everywhere, so the place in it is not lost
+        let old = item.release.flatMap { WatchingStore.episodes(of: $0) } ?? []
+        let new = WatchingStore.episodes(of: release) ?? []
+        let unit = old.first { $0.id == item.openEpisode }.map { item.unit(of: $0, in: old) }
+        item.openEpisode = new.first { item.unit(of: $0, in: new) == unit }?.id
+        if item.openEpisode == nil { item.openSecond = 0 }
+        item.setRelease(release.id, on: release.site)
+        item.watchingSite = release.site
+        saveNow()
+    }
+
+    /// The progress and the time stay. Without this title the episodes come from the other site,
+    /// if the work was found there too
+    func unlink(_ item: LibraryItem) {
+        guard let release = item.release else { return }
+        forgetFiles(of: release)
+        item.setRelease(nil, on: release.site)
+        item.watchingSite = WatchingSite.allCases.first { item.release(on: $0) != nil }
         item.openEpisode = nil
         item.openSecond = 0
         saveNow()
     }
 
     /// The player goes first: it writes into the work, which may be about to disappear
-    func forgetFiles(ofRelease release: Int) {
-        Player.shared.close(release)
-        // a piece on its way would create the folder again
-        EpisodeDownloads.shared.deleteAll(of: release)
+    func forgetFiles(of release: ReleaseLink) {
+        if release.site == .aniLibria {
+            Player.shared.close(release)
+            // a piece on its way would create the folder again
+            EpisodeDownloads.shared.deleteAll(of: release.id)
+        }
         WatchingStore.deleteEverything(of: release)
     }
 
@@ -61,12 +81,35 @@ extension ModelContext {
 
 extension LibraryItem {
 
+    /// The title the episodes come from now
+    var release: ReleaseLink? { release(on: watchingSite ?? .aniLibria) }
+
+    func release(on site: WatchingSite) -> ReleaseLink? {
+        let id = switch site {
+        case .aniLibria: releaseId
+        case .animeLib: animeLibId
+        }
+        return id.map { ReleaseLink(site: site, id: $0) }
+    }
+
+    fileprivate func setRelease(_ id: Int?, on site: WatchingSite) {
+        switch site {
+        case .aniLibria: releaseId = id
+        case .animeLib: animeLibId = id
+        }
+    }
+
+    /// How many episodes a site should have by now. While the work is still coming out, the
+    /// newest one is forgiven: translating takes a few days
+    var episodesExpected: Int? { releasedCount.map { $0 - 1 } ?? unitCount }
+
     /// The library counts every work from one, but on the site a second half can go on with
-    /// the numbers of the first: 13, 14 and so on
+    /// the numbers of the first: 13, 14 and so on. And some works start with an episode zero
     func unit(of episode: Episode, in episodes: [Episode]) -> Int {
-        guard let unitCount, let first = episodes.first?.number, let last = episodes.last?.number,
-              first > 1, Int(last) > unitCount else { return Int(episode.number) }
-        return Int(episode.number - first) + 1
+        guard let first = episodes.first?.number, let last = episodes.last?.number else { return Int(episode.number) }
+        let count = Double(unitCount ?? .max)
+        let isShifted = first > 1 && last > count || first < 1 && last < count
+        return isShifted ? Int(episode.number - first) + 1 : Int(episode.number)
     }
 
     func isWatched(_ episode: Episode, in episodes: [Episode]) -> Bool {

@@ -53,8 +53,13 @@ class LibraryItem {
     var openChapter: Int? = nil
     var openPosition: Double = 0
 
-    /// The same work on the site it is watched on, see `Watching`
+    /// The same work on the sites it is watched on, see `Watching`. The first one is AniLibria
     var releaseId: Int? = nil
+    var animeLibId: Int? = nil
+    /// Where the episodes come from now
+    var watchingSite: WatchingSite? = nil
+    /// The team whose translation was picked last
+    var translation: String? = nil
     /// Where the player was closed: the episode and the second in it
     var openEpisode: String? = nil
     var openSecond: Double = 0
@@ -196,7 +201,8 @@ extension ModelContext {
         // a source that doesn't know the length must not erase what is already known
         item.unitCount = length.units ?? item.unitCount
         item.unitMinutes = length.minutes ?? item.unitMinutes
-        item.releasedCount = length.released ?? item.releasedCount
+        // the whole number without this one means that everything is out
+        item.releasedCount = length.units == nil ? length.released ?? item.releasedCount : length.released
         item.lengthCheckedAt = .now
         // finished before the length was known
         if item.status == .completed, item.progress == 0 { item.progress = item.unitCount ?? item.releasedCount ?? 0 }
@@ -206,7 +212,9 @@ extension ModelContext {
     func removeFromLibrary(_ media: Media) {
         if let item = libraryItem(for: media) {
             if let slug = item.readingSlug { forgetFiles(of: slug) }
-            if let release = item.releaseId { forgetFiles(ofRelease: release) }
+            for site in WatchingSite.allCases {
+                if let release = item.release(on: site) { forgetFiles(of: release) }
+            }
             delete(item)
         }
         // The lists leave the work out at once, but a row or a section that is still going away

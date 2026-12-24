@@ -19,16 +19,20 @@ struct WatchingSection: View {
 
     var body: some View {
         Section("Watch") {
-            if let release = item.releaseId {
+            if let release = item.release {
                 if let next = item.nextEpisode(in: episodes) {
                     Button(next.second > 0 ? "Continue \(next.episode.title)" : "Watch \(next.episode.title)", systemImage: "play.fill") {
-                        Player.shared.open(next.episode, at: next.second, in: episodes, of: item, context: modelContext)
+                        Watching.play(next.episode, at: next.second, in: episodes, of: item, context: modelContext)
                     }
                 }
                 NavigationLink {
                     EpisodesView(item: item, release: release)
                 } label: {
-                    Label("Episodes", systemImage: "list.bullet")
+                    LabeledContent {
+                        Text(release.site.title)
+                    } label: {
+                        Label("Episodes", systemImage: "list.bullet")
+                    }
                 }
                 .task(id: release) { await loadEpisodes(of: release) }
             } else {
@@ -36,7 +40,7 @@ struct WatchingSection: View {
                     isMatching = true
                 } label: {
                     HStack {
-                        Label("Find on AniLibria", systemImage: "magnifyingglass")
+                        Label("Find Episodes", systemImage: "magnifyingglass")
                         if isMatching {
                             Spacer()
                             ProgressView()
@@ -51,20 +55,18 @@ struct WatchingSection: View {
 
     /// Most titles are found without questions; for the rest the user looks through the list
     private func match() async {
-        let release = try? await Watching.findRelease(for: item)
+        let found = (try? await Watching.findBest(for: item)) ?? []
         guard !Task.isCancelled else { return }
         isMatching = false
-        if let release {
-            modelContext.link(item, toRelease: release.id)
-        } else {
-            isLinking = true
-        }
+        // the last one stays on
+        for release in found.reversed() { modelContext.watch(item, on: release) }
+        if found.isEmpty { isLinking = true }
     }
 
-    private func loadEpisodes(of release: Int) async {
+    private func loadEpisodes(of release: ReleaseLink) async {
         episodes = WatchingStore.episodes(of: release) ?? []
         guard episodes.isEmpty || !WatchingStore.isFresh(release),
-              let fresh = try? await AniLibriaClient.shared.episodes(of: release), !Task.isCancelled else { return }
+              let fresh = try? await release.site.source.episodes(of: release.id), !Task.isCancelled else { return }
         episodes = fresh
         try? WatchingStore.save(fresh, of: release)
     }
