@@ -83,11 +83,15 @@ struct DownloadsView: View {
     private func count() async {
         var sizes = Sizes()
         for item in items {
+            // a whole season arrives file by file, and every one starts the count again
+            guard !Task.isCancelled else { return }
+            // the work can leave the library meanwhile
+            guard !item.isDeleted, item.modelContext != nil else { continue }
             let id = item.persistentModelID, downloads = item.downloads, ownFiles = item.ownFiles
             if !downloads.isEmpty { sizes.downloads[id] = await DiskSpace.size(of: downloads) }
             if !ownFiles.isEmpty { sizes.ownFiles[id] = await DiskSpace.size(of: ownFiles) }
         }
-        self.sizes = sizes
+        if !Task.isCancelled { self.sizes = sizes }
     }
 
     /// The link, the progress and the marks stay
