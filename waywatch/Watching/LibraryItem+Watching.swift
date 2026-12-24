@@ -116,6 +116,7 @@ extension LibraryItem {
     /// The library counts every work from one, but on the site a second half can go on with
     /// the numbers of the first: 13, 14 and so on. And some works start with an episode zero
     func unit(of episode: Episode, in episodes: [Episode]) -> Int {
+        if let season = episode.season { return unit(of: Int(episode.number), inSeason: season, among: episodes) }
         guard let first = episodes.first?.number, let last = episodes.last?.number else { return Int(episode.number) }
         let count = Double(unitCount ?? .max)
         let isShifted = first > 1 && last > count || first < 1 && last < count
@@ -129,8 +130,9 @@ extension LibraryItem {
     /// What the big button plays: the episode left in the middle, or the first one ahead
     func nextEpisode(in episodes: [Episode]) -> (episode: Episode, second: Double)? {
         if let open = episodes.first(where: { $0.id == openEpisode }),
-           // the progress can be moved by hand past it, unless everything is being watched again
-           status == .completed || !isWatched(open, in: episodes) {
+           // the progress can be moved by hand past it, unless everything is being watched again. And one that
+           // was only next in turn gives way to a file that has come later and goes before it
+           status == .completed || openSecond > 0 && !isWatched(open, in: episodes) {
             return (open, openSecond)
         }
         return episodes.first { !isWatched($0, in: episodes) }.map { ($0, 0) }

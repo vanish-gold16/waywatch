@@ -115,10 +115,14 @@ struct LibraryView: View {
         }
         .buttonStyle(.plain)
         .widgetBackground()
-        .task(id: [waiting, BookStore.shared.version]) { downloaded = await DiskSpace.size(of: items.flatMap(\.files)) }
+        .task(id: [waiting, BookStore.shared.version, VideoStore.shared.version]) {
+            downloaded = await DiskSpace.size(of: items.flatMap(\.files))
+        }
     }
 
-    private var waiting: Int { EpisodeDownloads.shared.queue.jobs.count + ChapterDownloads.shared.queue.jobs.count }
+    private var waiting: Int {
+        EpisodeDownloads.shared.queue.jobs.count + ChapterDownloads.shared.queue.jobs.count + VideoImports.shared.queue.jobs.count
+    }
 
     private func row(_ title: String, icon: String, color: Color, value: String) -> some View {
         HStack(spacing: Waywatch.Space.x3) {

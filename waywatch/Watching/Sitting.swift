@@ -48,7 +48,7 @@ final class Sitting {
 
     /// Where the picture comes from: a file on the phone, if there is one
     var video: URL? {
-        guard let release else { return item.videoURL }
+        guard let release else { return item.video(of: episode) }
         let file = WatchingStore.video(of: episode, of: release.id)
         return FileManager.default.fileExists(atPath: file.path) ? file : episode.stream(for: .current)
     }
@@ -57,6 +57,13 @@ final class Sitting {
 
     var next: Episode? { episodes.firstIndex(of: episode).flatMap { episodes.dropFirst($0 + 1).first } }
     var previous: Episode? { episodes.firstIndex(of: episode).flatMap { episodes.prefix($0).last } }
+
+    /// The next one, if nothing is missing before it. The user's own files can have gaps, and nobody wants
+    /// to be taken over one without asking
+    var following: Episode? {
+        guard let next, release != nil || item.isDirectly(next, after: episode, in: episodes) else { return nil }
+        return next
+    }
 
     /// The ending is on, so it is time to offer the next one
     var isAtEnd: Bool { isFinished && second >= finishLine }
@@ -70,9 +77,9 @@ final class Sitting {
     /// The last one has ended by itself. Stops after a few: whoever fell asleep didn't watch
     /// the whole season
     func startNext() -> Bool {
-        guard let next, untouched < Self.untouchedLimit else { return false }
+        guard let following, untouched < Self.untouchedLimit else { return false }
         untouched += 1
-        change(to: next)
+        change(to: following)
         return true
     }
 

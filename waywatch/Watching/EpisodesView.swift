@@ -45,11 +45,10 @@ struct EpisodesView: View {
                             Button {
                                 Watching.play(episode, at: item.place(in: episode), in: episodes, of: item, context: modelContext)
                             } label: {
-                                row(for: episode, isWatched: item.isWatched(episode, in: episodes))
-                                    .contentShape(.rect)
+                                EpisodeRow(episode: episode, episodes: episodes, item: item, title: episode.title, about: about(episode))
                             }
                             .buttonStyle(.plain)
-                            .contextMenu { marks(for: episode, in: episodes) }
+                            .contextMenu { EpisodeMarks(episode: episode, episodes: episodes, item: item) }
                             if release.site.canDownload { downloadButton(for: episode) }
                         }
                     }
@@ -155,31 +154,8 @@ struct EpisodesView: View {
         .listRowSeparator(.hidden, edges: .bottom)
     }
 
-    private func row(for episode: Episode, isWatched: Bool) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: Waywatch.Space.x1) {
-                Text(episode.title)
-                    .font(.headline)
-                    .foregroundStyle(isWatched ? .secondary : .primary)
-                let about = [episode.seconds.map { Int($0).timeSpent }, episode.note, episode.name].compactMap(\.self)
-                if !about.isEmpty {
-                    Text(about.joined(separator: " · "))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                if episode.id == item.openEpisode, item.openSecond > 0,
-                   let seconds = episode.seconds ?? item.unitMinutes.map({ Double($0 * 60) }) {
-                    ProgressView(value: min(item.openSecond, seconds), total: seconds)
-                }
-            }
-            Spacer()
-            if isWatched {
-                Image(systemName: "checkmark")
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Watched")
-            }
-        }
+    private func about(_ episode: Episode) -> String {
+        [episode.seconds.map { Int($0).timeSpent }, episode.note, episode.name].compactMap(\.self).joined(separator: " · ")
     }
 
     private func downloadButton(for episode: Episode) -> some View {
@@ -200,21 +176,6 @@ struct EpisodesView: View {
         guard let episodes, let first = item.nextEpisode(in: episodes)?.episode,
               let place = episodes.firstIndex(of: first) else { return [] }
         return episodes[place...].filter { !downloads.isSaved($0, of: release.id) && !downloads.isWaiting($0) }
-    }
-
-    /// The progress is one number, so a mark always covers everything before it as well
-    @ViewBuilder
-    private func marks(for episode: Episode, in episodes: [Episode]) -> some View {
-        let unit = item.unit(of: episode, in: episodes)
-        if item.isWatched(episode, in: episodes) {
-            Button("Mark as Unwatched from Here", systemImage: "circle") {
-                modelContext.setWatched(max(0, unit - 1), of: item)
-            }
-        } else {
-            Button("Mark as Watched up to Here", systemImage: "checkmark.circle") {
-                modelContext.setWatched(unit, of: item)
-            }
-        }
     }
 
     // MARK: - Sites

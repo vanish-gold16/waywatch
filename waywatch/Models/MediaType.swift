@@ -71,6 +71,11 @@ enum MediaType: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// Whether the user can bring videos of their own to it
+    var hasVideos: Bool { self == .movie || hasEpisodes }
+
+    var hasEpisodes: Bool { self == .show || self == .anime }
+
     /// Width to height
     var posterAspect: CGFloat {
         switch self {

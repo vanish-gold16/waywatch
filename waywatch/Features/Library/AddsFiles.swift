@@ -2,7 +2,7 @@
 //  AddsFiles.swift
 //  waywatch
 //
-//  The button for a file of one's own, a movie or a book, and everything that follows from it
+//  The button for a file of one's own, a video or a book, and everything that follows from it
 //
 import SwiftUI
 
@@ -59,7 +59,7 @@ private struct AddsFiles: ViewModifier {
                     if books.isBusy || videos.isBusy {
                         ProgressView()
                     } else {
-                        Button("Add a Movie or a Book", systemImage: "doc.badge.plus") { isPicking = true }
+                        Button("Add a Video or a Book", systemImage: "doc.badge.plus") { isPicking = true }
                     }
                 }
             }

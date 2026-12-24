@@ -12,30 +12,33 @@ struct DownloadsView: View {
     @Query private var items: [LibraryItem]
 
     /// nil until counted
-    @State private var sizes: [PersistentIdentifier: Int]?
+    @State private var sizes: Sizes?
+
+    /// Bytes. An anime can have both
+    private struct Sizes {
+        var downloads: [PersistentIdentifier: Int] = [:]
+        var ownFiles: [PersistentIdentifier: Int] = [:]
+    }
 
     var body: some View {
-        let visible = items.compactMap { item in sizes?[item.persistentModelID].map { (item: item, bytes: $0) } }
-            .filter { $0.bytes > 0 }
-            .sorted { $0.bytes > $1.bytes }
-        let books = visible.filter { $0.item.type == .book }
-
+        let downloads = biggestFirst(sizes?.downloads), ownFiles = biggestFirst(sizes?.ownFiles)
         List {
             QueueRow(queue: EpisodeDownloads.shared.queue, unit: "episode")
             QueueRow(queue: ChapterDownloads.shared.queue, unit: chapterUnit)
-            ForEach(visible.filter { $0.item.type != .book }, id: \.item) { item, bytes in
+            QueueRow(queue: VideoImports.shared.queue, unit: "file")
+            ForEach(downloads, id: \.item) { item, bytes in
                 SizeRow(media: item.media, bytes: bytes)
                     .swipeActions(allowsFullSwipe: false) {
                         Button("Delete", systemImage: "trash", role: .destructive) { deleteDownloads(of: item) }
                     }
             }
-            if !books.isEmpty {
+            if !ownFiles.isEmpty {
                 Section {
-                    ForEach(books, id: \.item) { BookFileRow(item: $0.item, bytes: $0.bytes) }
+                    ForEach(ownFiles, id: \.item) { OwnFileRow(item: $0.item, bytes: $0.bytes) }
                 } header: {
                     Text("Your Files")
                 } footer: {
-                    Text("Books you have added yourself. The app can’t download them again, so the backup of the phone keeps them too.")
+                    Text("What you have added yourself. The app can’t download it again. Books are in the backup of the phone, and videos are too big for it.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -46,21 +49,23 @@ struct DownloadsView: View {
         .overlay {
             if sizes == nil {
                 ProgressView()
-            } else if visible.isEmpty, EpisodeDownloads.shared.queue.jobs.isEmpty, ChapterDownloads.shared.queue.jobs.isEmpty {
+            } else if downloads.isEmpty, ownFiles.isEmpty, waiting.allSatisfy({ $0 == 0 }) {
                 ContentUnavailableView("Nothing here yet", systemImage: "arrow.down.circle", description: Text(hint))
             }
         }
         .navigationTitle("Downloads")
-        // counted again after everything that arrives, and after a book that goes away
-        .task(id: [EpisodeDownloads.shared.queue.jobs.count, ChapterDownloads.shared.queue.jobs.count, BookStore.shared.version]) {
-            await count()
-        }
+        // counted again after everything that arrives, and after a file that goes away
+        .task(id: waiting + [BookStore.shared.version, VideoStore.shared.version]) { await count() }
+    }
+
+    private var waiting: [Int] {
+        [EpisodeDownloads.shared.queue.jobs.count, ChapterDownloads.shared.queue.jobs.count, VideoImports.shared.queue.jobs.count]
     }
 
     private var hint: String {
-        let books = "Books of your own are added on the Library screen."
-        guard Reading.isEnabled || Watching.isEnabled else { return books }
-        return "Chapters, issues and episodes are downloaded from their lists. \(books)"
+        let files = "Videos and books of your own are added on the Library screen."
+        guard Reading.isEnabled || Watching.isEnabled else { return files }
+        return "Chapters, issues and episodes are downloaded from their lists. \(files)"
     }
 
     /// Manga and comics wait in one queue
@@ -69,11 +74,18 @@ struct DownloadsView: View {
         return units.count == 1 ? units.first! : "download"
     }
 
+    private func biggestFirst(_ sizes: [PersistentIdentifier: Int]?) -> [(item: LibraryItem, bytes: Int)] {
+        items.compactMap { item in sizes?[item.persistentModelID].map { (item: item, bytes: $0) } }
+            .filter { $0.bytes > 0 }
+            .sorted { $0.bytes > $1.bytes }
+    }
+
     private func count() async {
-        var sizes: [PersistentIdentifier: Int] = [:]
+        var sizes = Sizes()
         for item in items {
-            let places = item.files
-            if !places.isEmpty { sizes[item.persistentModelID] = await DiskSpace.size(of: places) }
+            let id = item.persistentModelID, downloads = item.downloads, ownFiles = item.ownFiles
+            if !downloads.isEmpty { sizes.downloads[id] = await DiskSpace.size(of: downloads) }
+            if !ownFiles.isEmpty { sizes.ownFiles[id] = await DiskSpace.size(of: ownFiles) }
         }
         self.sizes = sizes
     }
@@ -82,7 +94,7 @@ struct DownloadsView: View {
     private func deleteDownloads(of item: LibraryItem) {
         if let link = item.readingLink { ChapterDownloads.shared.deleteAll(of: link) }
         if let release = item.releaseId { EpisodeDownloads.shared.deleteAll(of: release) }
-        sizes?[item.persistentModelID] = nil
+        sizes?.downloads[item.persistentModelID] = nil
     }
 }
 
@@ -104,7 +116,7 @@ private struct SizeRow: View {
     }
 }
 
-private struct BookFileRow: View {
+private struct OwnFileRow: View {
 
     let item: LibraryItem
     let bytes: Int

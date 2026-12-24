@@ -56,7 +56,8 @@ extension LibraryItem {
         case .manga, .comic, .book: unitCount != nil
         case .movie: unitMinutes != nil || media.isOwnMovie
         case .album: unitMinutes != nil
-        case .show, .anime: unitMinutes != nil && unitCount != nil && releasedCount == nil
+        case .show: unitMinutes != nil && unitCount != nil && releasedCount == nil && !seasonCounts.isEmpty
+        case .anime: unitMinutes != nil && unitCount != nil && releasedCount == nil
         }
         guard !isKnown else { return false }
         return lengthCheckedAt.map { $0.distance(to: .now) > 7 * 24 * 3600 } ?? true

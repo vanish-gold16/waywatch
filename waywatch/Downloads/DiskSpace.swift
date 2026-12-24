@@ -32,7 +32,7 @@ extension LibraryItem {
         return places
     }
 
-    /// Everything that takes the space. The user's own book is not one of the `downloads`: those can come again,
+    /// Everything that takes the space. The user's own files are not among the `downloads`: those can come again,
     /// so they may go away without a question, and all at once
-    var files: [URL] { downloads + [bookURL].compactMap(\.self) }
+    var files: [URL] { downloads + ownFiles }
 }

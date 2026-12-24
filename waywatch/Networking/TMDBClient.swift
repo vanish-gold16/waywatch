@@ -32,8 +32,17 @@ struct TMDBClient: MediaSource {
             // while a show is running the number only covers what is out
             units: isOver ? work.numberOfEpisodes?.nonZero : nil,
             released: isOver ? nil : work.numberOfEpisodes?.nonZero,
-            minutes: await episodeMinutes(of: work, id: media.sourceId)
+            minutes: await episodeMinutes(of: work, id: media.sourceId),
+            seasons: seasons(of: work)
         )
+    }
+
+    /// Specials are season zero, and the whole number of episodes leaves them out as well
+    private func seasons(of work: Work) -> [Int] {
+        let seasons = (work.seasons ?? []).filter { $0.seasonNumber > 0 }.sorted { $0.seasonNumber < $1.seasonNumber }
+        // a few shows call their seasons by years, and then a number says nothing about the place
+        guard seasons.map(\.seasonNumber) == Array(seasons.indices).map({ $0 + 1 }) else { return [] }
+        return seasons.map(\.episodeCount)
     }
 
     /// The last episode alone is a bad measure: finales run up to twice as long as the rest
@@ -106,6 +115,12 @@ private extension TMDBClient {
         /// empty for most shows, even the old ones
         let episodeRunTime: [Int]?
         let lastEpisodeToAir: Episode?
+        let seasons: [Season]?
+
+        struct Season: Decodable {
+            let seasonNumber: Int
+            let episodeCount: Int
+        }
 
         struct Episode: Decodable {
             let seasonNumber: Int

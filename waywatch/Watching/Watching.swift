@@ -151,8 +151,15 @@ struct Episode: Codable, Identifiable, Hashable {
     let ending: Span?
     /// by the height of the picture; empty when the site keeps the addresses to itself
     let streams: [Int: URL]
+    /// only in the user's own files of a show, where the numbers begin anew in every season
+    var season: Int? = nil
 
-    var title: String { "Episode \(number.formatted(.number.locale(.interface)))" }
+    var title: String { season.map { "S\($0) E\(shortNumber)" } ?? "Episode \(shortNumber)" }
+
+    /// For a list that says the season by itself
+    var titleInSeason: String { "Episode \(shortNumber)" }
+
+    private var shortNumber: String { number.formatted(.number.locale(.interface)) }
 
     /// The wanted quality, or the closest one below it; old series have no 1080p
     func stream(for quality: VideoQuality) -> URL? {

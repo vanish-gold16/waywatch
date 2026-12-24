@@ -23,7 +23,8 @@ struct MediaDetailView: View {
     @State private var isLinking = false
     @State private var reading: ReadingStart?
     @State private var isReadingBook = false
-    /// The user's file has turned out to be another movie, and the screen turns into its screen
+    @State private var isPickingEpisodes = false
+    /// The user's files have turned out to be of another work, and the screen turns into its screen
     @State private var successor: Media?
 
     init(media: Media) {
@@ -52,6 +53,9 @@ struct MediaDetailView: View {
             }
             if let item, media.type == .movie {
                 VideoSection(item: item, isLinking: $isLinking)
+            }
+            if let item, media.type.hasEpisodes {
+                EpisodeFilesSection(item: item, isPicking: $isPickingEpisodes) { successor = $0 }
             }
             if let item {
                 ProgressSection(item: item, isLogging: $isLogging)
@@ -86,6 +90,7 @@ struct MediaDetailView: View {
             await loadDetails()
             await loadLength()
         }
+        .addsEpisodes(to: item, isPicking: $isPickingEpisodes)
         .sheet(isPresented: $isRating) {
             RatingSheet(media: media, marks: item?.marks ?? [], finishes: item == nil || item?.status == .planned)
         }

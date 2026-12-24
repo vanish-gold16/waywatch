@@ -42,6 +42,8 @@ class LibraryItem {
     var releasedCount: Int? = nil
     /// Length of one episode, or of the whole movie or album
     var unitMinutes: Int? = nil
+    /// Episodes in every season of a show, from the first one: `progress` counts them all in a row
+    var seasonCounts: [Int] = []
     /// When the source was last asked about the length
     var lengthCheckedAt: Date? = nil
 
@@ -96,7 +98,7 @@ class LibraryItem {
     private var ownCover: URL? {
         switch type {
         case .book: BookStore.cover(of: sourceId)
-        case .movie: VideoStore.shared.cover(of: "\(type.rawValue)-\(sourceId)")
+        case .movie: VideoStore.shared.cover(of: Media(sourceId: sourceId, type: type, name: name).id)
         case .show, .anime, .manga, .comic, .game, .album: nil
         }
     }
@@ -232,6 +234,7 @@ extension ModelContext {
         // a source that doesn't know the length must not erase what is already known
         item.unitCount = length.units ?? item.unitCount
         item.unitMinutes = length.minutes ?? item.unitMinutes
+        if !length.seasons.isEmpty { item.seasonCounts = length.seasons }
         // the whole number without this one means that everything is out
         item.releasedCount = length.units == nil ? length.released ?? item.releasedCount : length.released
         item.lengthCheckedAt = .now
@@ -247,7 +250,7 @@ extension ModelContext {
                 if let release = item.release(on: site) { forgetFiles(of: release) }
             }
             if item.type == .book { BookStore.shared.deleteEverything(of: item.sourceId) }
-            if item.type == .movie {
+            if item.type.hasVideos {
                 VideoImports.shared.cancel(media.id)
                 VideoStore.shared.deleteEverything(of: media.id)
             }

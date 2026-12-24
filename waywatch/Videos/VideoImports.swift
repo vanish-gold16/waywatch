@@ -2,7 +2,7 @@
 //  VideoImports.swift
 //  waywatch
 //
-//  Movies on their way from Files into the app. From another disk or from iCloud it takes minutes,
+//  Videos on their way from Files into the app. From another disk or from iCloud it takes minutes,
 //  so they wait in a queue like downloads do
 //
 import Foundation
@@ -13,9 +13,8 @@ final class VideoImports {
 
     static let shared = VideoImports()
 
-    struct Job: Codable, Equatable {
-        /// `Media.id`
-        let work: String
+    struct Job: Codable, Hashable {
+        let place: VideoPlace
         let fileName: String
         /// Finds the file and opens the way to it again, also after the app was closed
         let bookmark: Data
@@ -25,7 +24,7 @@ final class VideoImports {
         do {
             try await bring(job, report: report)
         } catch {
-            shared.failedWork = job.work
+            shared.failedWork = job.place.work
             throw error
         }
     }
@@ -40,29 +39,28 @@ final class VideoImports {
         try? FileManager.default.removeItem(at: Self.workshop)
     }
 
-    /// Why the file of this very movie isn't here
+    /// Why a file of this very work isn't here
     func failure(of work: String) -> String? { failedWork == work ? queue.failure : nil }
 
-    /// nil when nothing is on its way to this movie
-    func status(of work: String) -> DownloadButton.Status? {
-        guard let job = job(of: work) else { return nil }
-        return job == queue.jobs.first ? .loading(queue.progress) : .waiting
-    }
+    func status(of job: Job) -> DownloadButton.Status { job == queue.jobs.first ? .loading(queue.progress) : .waiting }
 
-    func job(of work: String) -> Job? { queue.jobs.first { $0.work == work } }
+    /// What is on its way to this work
+    func jobs(of work: String) -> [Job] { queue.jobs.filter { $0.place.work == work } }
 
     // MARK: - Actions
 
-    /// Only the last file picked for a movie is brought
-    func add(_ draft: VideoDraft, to work: String) {
-        cancel(work)
-        queue.add([Job(work: work, fileName: draft.fileName, bookmark: draft.bookmark)])
+    /// Only the last file picked for a movie or an episode is brought
+    func add(_ files: [(draft: VideoDraft, place: VideoPlace)]) {
+        for file in files { cancel { $0 == file.place } }
+        queue.add(files.map { Job(place: $0.place, fileName: $0.draft.fileName, bookmark: $0.draft.bookmark) })
     }
 
-    func cancel(_ work: String) {
-        let unwanted = queue.jobs.filter { $0.work == work }
+    func cancel(_ work: String) { cancel { $0.work == work } }
+
+    func cancel(where isUnwanted: (VideoPlace) -> Bool) {
+        let unwanted = queue.jobs.filter { isUnwanted($0.place) }
         guard !unwanted.isEmpty else { return }
-        queue.remove { $0.work == work }
+        queue.remove { isUnwanted($0.place) }
         for job in unwanted { try? Inbox.clean(source(of: job)) }
     }
 
@@ -88,7 +86,7 @@ final class VideoImports {
             // a file that was still in iCloud is looked into for the first time
             let facts = try await VideoFacts.read(draft)
             try Task.checkCancellation()
-            try VideoStore.shared.keep(draft, named: job.fileName, picture: facts.picture, of: job.work)
+            try VideoStore.shared.keep(draft, named: job.fileName, picture: facts.picture, of: job.place)
         } catch {
             try? FileManager.default.removeItem(at: draft)
             throw error

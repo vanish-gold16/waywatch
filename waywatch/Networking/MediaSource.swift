@@ -29,6 +29,8 @@ struct MediaLength {
     var released: Int? = nil
     /// Length of one episode, or of the whole movie or album
     var minutes: Int? = nil
+    /// Episodes in every season of a show, from the first one
+    var seasons: [Int] = []
 }
 
 extension MediaSource {

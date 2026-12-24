@@ -50,9 +50,10 @@ final class Player: NSObject {
         close()
     }
 
-    /// Only if this is the user's own file that is on
-    func closeFile(of work: String) {
-        guard let sitting, sitting.release == nil, sitting.item.media.id == work else { return }
+    /// Only if it is the user's own file that is on
+    func closeFile(of place: VideoPlace) {
+        guard let sitting, sitting.release == nil, sitting.item.media.id == place.work,
+              place.episode == nil || place.episode == sitting.episode.id else { return }
         controller?.dismiss(animated: true)
         close()
     }
@@ -176,7 +177,7 @@ final class Player: NSObject {
         let offer: PlayerButtons.Action? = if let opening = sitting.episode.opening,
                                               sitting.second >= opening.start, sitting.second < opening.end - 3 {
             .skipOpening
-        } else if sitting.isAtEnd, sitting.next != nil {
+        } else if sitting.isAtEnd, sitting.following != nil {
             .nextEpisode
         } else {
             nil

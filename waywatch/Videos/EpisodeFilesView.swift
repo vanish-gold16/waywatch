@@ -1,0 +1,169 @@
+//
+//  EpisodeFilesView.swift
+//  waywatch
+//
+//  Episodes in the user's own files
+//
+import SwiftData
+import SwiftUI
+
+struct EpisodeFilesView: View {
+
+    let item: LibraryItem
+    let onMove: (Media) -> Void
+
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var isPicking = false
+    @State private var isMoving = false
+    @State private var isDeletingAll = false
+    @State private var misnumbered: Episode?
+    @State private var failure: String?
+
+    private var imports: VideoImports { .shared }
+
+    var body: some View {
+        let episodes = item.ownEpisodes
+        let waiting = imports.jobs(of: item.media.id)
+        ScrollViewReader { proxy in
+            List {
+                if imports.failure(of: item.media.id) != nil { DownloadFailure(queue: imports.queue) }
+                if !waiting.isEmpty {
+                    Section("On the Way") {
+                        ForEach(waiting, id: \.self) { waitingRow(for: $0) }
+                    }
+                }
+                ForEach(seasons(of: episodes), id: \.self) { season in
+                    Section {
+                        ForEach(episodes.filter { $0.season == season }) { episode in
+                            EpisodeFileRow(episode: episode, episodes: episodes, item: item) { misnumbered = episode }
+                        }
+                    } header: {
+                        if let season { Text(season == 0 ? "Specials" : "Season \(season)") }
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .onAppear {
+                // a long show opens where the user is
+                if let next = item.nextEpisode(in: episodes)?.episode { proxy.scrollTo(next.id, anchor: .center) }
+            }
+        }
+        .overlay {
+            if episodes.isEmpty, waiting.isEmpty {
+                ContentUnavailableView {
+                    Label("No episodes", systemImage: "play.slash")
+                } actions: {
+                    Button("Add Video Files") { isPicking = true }
+                }
+            }
+        }
+        .navigationTitle("Episodes")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Add Video Files", systemImage: "plus") { isPicking = true }
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Menu("More", systemImage: "ellipsis") {
+                    // a file on its way would come to the old one
+                    Button("Move to Another \(item.type.title)…", systemImage: "arrow.right.doc.on.clipboard") { isMoving = true }
+                        .disabled(!waiting.isEmpty)
+                    Button("Delete All Files", systemImage: "trash", role: .destructive) { isDeletingAll = true }
+                }
+                .disabled(episodes.isEmpty)
+                .fileRemovalDialog(for: item, isPresented: $isDeletingAll)
+            }
+        }
+        .addsEpisodes(to: item, isPicking: $isPicking)
+        .sheet(isPresented: $isMoving) {
+            VideoSheet(item: item) { media in
+                dismiss()
+                onMove(media)
+            }
+        }
+        .sheet(item: $misnumbered) { episode in
+            NavigationStack {
+                EpisodeChoice(counts: item.episodeCounts, isAnime: item.type == .anime, episode: episode,
+                              taken: (episodes + waiting.compactMap(\.episode)).filter { $0 != episode }) { renumber(episode, to: $0) }
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(role: .cancel) { misnumbered = nil }
+                        }
+                    }
+            }
+        }
+        .fileFailure($failure)
+    }
+
+    /// In the order they go
+    private func seasons(of episodes: [Episode]) -> [Int?] {
+        episodes.reduce(into: []) { seasons, episode in
+            if seasons.last != episode.season { seasons.append(episode.season) }
+        }
+    }
+
+    private func waitingRow(for job: VideoImports.Job) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: Waywatch.Space.x1) {
+                Text(job.episode?.title ?? "")
+                    .font(.headline)
+                Text(job.fileName)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            DownloadButton(status: imports.status(of: job)) {} cancel: { imports.cancel { $0 == job.place } } delete: {}
+                .accessibilityLabel("Cancel")
+        }
+    }
+
+    private func renumber(_ old: Episode, to new: Episode) {
+        do {
+            try modelContext.renumber(old, to: new, of: item)
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+}
+
+private extension VideoImports.Job {
+    var episode: Episode? { place.episode.flatMap { Episode(own: $0) } }
+}
+
+private struct EpisodeFileRow: View {
+
+    let episode: Episode
+    let episodes: [Episode]
+    let item: LibraryItem
+    let onRenumber: () -> Void
+
+    @Environment(\.modelContext) private var modelContext
+
+    @State private var isDeleting = false
+
+    var body: some View {
+        let file = item.video(of: episode)
+        Button {
+            modelContext.playFile(episode, at: item.place(in: episode), in: episodes, of: item)
+        } label: {
+            EpisodeRow(episode: episode, episodes: episodes, item: item, title: episode.titleInSeason,
+                       about: file.map(VideoStore.ownName) ?? "")
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            EpisodeMarks(episode: episode, episodes: episodes, item: item)
+            Button("Change Number…", systemImage: "number") { onRenumber() }
+            if let file { ShareLink(item: file) }
+            Button("Delete", systemImage: "trash", role: .destructive) { isDeleting = true }
+        }
+        .swipeActions(allowsFullSwipe: false) {
+            // the red role would take the row away before the question is answered
+            Button("Delete", systemImage: "trash") { isDeleting = true }
+                .tint(.red)
+        }
+        .fileRemovalDialog(for: item, episode: episode, isPresented: $isDeleting)
+    }
+}

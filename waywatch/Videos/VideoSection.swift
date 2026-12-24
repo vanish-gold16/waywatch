@@ -2,7 +2,8 @@
 //  VideoSection.swift
 //  waywatch
 //
-//  The user's own file on the screen of a movie. Needs no site, so nothing switches it off
+//  The user's own file on the screen of a movie. Shows have `EpisodeFilesSection` for that.
+//  Needs no site, so nothing switches it off
 //
 import SwiftData
 import SwiftUI
@@ -40,7 +41,7 @@ struct VideoSection: View {
                 .task(id: VideoStore.shared.version) { await measure() }
             if imports.failure(of: work) != nil { DownloadFailure(queue: imports.queue) }
             // a file on its way would come to a movie that isn't there any more
-            if item.media.isOwnMovie, item.videoURL != nil, imports.job(of: work) == nil {
+            if item.media.isOwnMovie, item.videoURL != nil, imports.jobs(of: work).isEmpty {
                 Button("Find in Catalog", systemImage: "magnifyingglass") { isLinking = true }
             }
         }
@@ -48,11 +49,11 @@ struct VideoSection: View {
 
     @ViewBuilder
     private var row: some View {
-        if let job = imports.job(of: work), let status = imports.status(of: work) {
+        if let job = imports.jobs(of: work).first {
             HStack {
                 about(job.fileName, detail: "Adding…")
                 Spacer()
-                DownloadButton(status: status) {} cancel: { imports.cancel(work) } delete: {}
+                DownloadButton(status: imports.status(of: job)) {} cancel: { imports.cancel(work) } delete: {}
                     .accessibilityLabel("Cancel")
             }
         } else if let file = item.videoURL {
@@ -77,11 +78,7 @@ struct VideoSection: View {
                 .contentShape(.rect)
             }
             .foregroundStyle(.primary)
-            .confirmationDialog("Delete \(file.lastPathComponent)?", isPresented: $isDeleting, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { VideoStore.shared.deleteFile(of: work) }
-            } message: {
-                Text("This is your own file, and the app can’t download it again. Your place and journal stay.")
-            }
+            .fileRemovalDialog(for: item, isPresented: $isDeleting)
         } else {
             Button { isPicking = true } label: {
                 HStack {
@@ -117,11 +114,7 @@ struct VideoSection: View {
         return item.status == .completed ? "Watch Again" : "Watch"
     }
 
-    private func play() {
-        // a picture in picture can still be on
-        Player.shared.close()
-        Player.shared.open(Sitting(.movie, at: item.place(in: .movie), in: [.movie], of: item, on: nil, context: modelContext))
-    }
+    private func play() { modelContext.playFile(.movie, at: item.place(in: .movie), in: [.movie], of: item) }
 
     // MARK: - File
 
@@ -131,7 +124,7 @@ struct VideoSection: View {
             do {
                 let draft = try await VideoDraft(url)
                 // the movie may have left the library meanwhile
-                if !item.isDeleted, item.modelContext != nil { modelContext.give(draft, to: item.media) }
+                if !item.isDeleted, item.modelContext != nil { modelContext.give([(draft, .movie)], to: item.media) }
             } catch {
                 failure = error.localizedDescription
             }

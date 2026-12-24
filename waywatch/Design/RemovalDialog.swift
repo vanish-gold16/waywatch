@@ -13,14 +13,15 @@ extension View {
         modifier(RemovalDialog(item: item, isPresented: isPresented))
     }
 
-    /// For the user's own book
-    func fileRemovalDialog(for item: LibraryItem, isPresented: Binding<Bool>) -> some View {
-        modifier(FileRemovalDialog(item: item, isPresented: isPresented))
+    /// For the user's own files: all that the work has, or only those of one episode
+    func fileRemovalDialog(for item: LibraryItem, episode: Episode? = nil, isPresented: Binding<Bool>) -> some View {
+        modifier(FileRemovalDialog(item: item, episode: episode, isPresented: isPresented))
     }
 }
 
 extension LibraryItem {
-    fileprivate var ownFile: URL? { bookURL ?? videoURL }
+    /// The book or the videos the user has added. Nobody can download them again
+    var ownFiles: [URL] { [bookURL].compactMap(\.self) + videos }
 
     /// Whether something goes away that can't be brought back by adding the work again
     var asksBeforeRemoval: Bool { !losses.isEmpty }
@@ -32,7 +33,7 @@ extension LibraryItem {
         if finishedAt != nil { losses.append("the day you finished it") }
         if hasSessions { losses.append("\(logged.reduce(0) { $0 + $1.seconds }.timeSpent) of logged time") }
         if !downloads.isEmpty { losses.append("the downloads") }
-        if ownFile != nil { losses.append("your own file") }
+        if !ownFiles.isEmpty { losses.append(ownFiles.count == 1 ? "your own file" : "\(ownFiles.count) files of your own") }
         if !readChapters.isEmpty {
             losses.append("the marks on read \(type.unit ?? "chapter")s")
         } else if progress > 0, status != .completed {
@@ -56,7 +57,8 @@ private struct RemovalDialog: ViewModifier {
             Button("Remove", role: .destructive) { modelContext.removeFromLibrary(item.media) }
         } message: { item in
             let losses = "Along with \(item.losses.formatted(.list(type: .and).locale(.interface)))."
-            Text(item.ownFile == nil ? losses : "\(losses) The app can’t download the file again.")
+            let count = item.ownFiles.count
+            Text(count == 0 ? losses : "\(losses) The app can’t download \(count == 1 ? "the file" : "the files") again.")
         }
     }
 }
@@ -64,17 +66,26 @@ private struct RemovalDialog: ViewModifier {
 private struct FileRemovalDialog: ViewModifier {
 
     let item: LibraryItem
+    let episode: Episode?
     @Binding var isPresented: Bool
 
     @Environment(\.modelContext) private var modelContext
 
     func body(content: Content) -> some View {
-        content.confirmationDialog(
-            "Delete \(item.bookURL?.lastPathComponent ?? "")?", isPresented: $isPresented, titleVisibility: .visible
-        ) {
-            Button("Delete", role: .destructive) { modelContext.deleteBookFile(of: item) }
+        // nobody counts the files while there is no question
+        let files = !isPresented ? [] : episode.map { [item.video(of: $0)].compactMap(\.self) } ?? item.ownFiles
+        content.confirmationDialog("Delete \(name(of: files))?", isPresented: $isPresented, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { modelContext.deleteFiles(of: item, episode: episode) }
         } message: {
-            Text("This is your own file, and the app can’t download it again. Your progress and journal stay.")
+            Text(files.count == 1
+                ? "This is your own file, and the app can’t download it again. Your progress and journal stay."
+                : "These are your own files, and the app can’t download them again. Your progress and journal stay.")
         }
+    }
+
+    private func name(of files: [URL]) -> String {
+        if let episode { return episode.title }
+        guard files.count == 1 else { return "\(files.count) files of \(item.name)" }
+        return item.type.hasEpisodes ? VideoStore.ownName(of: files[0]) : files[0].lastPathComponent
     }
 }
