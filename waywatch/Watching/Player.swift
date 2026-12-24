@@ -195,9 +195,9 @@ extension Player: AVPlayerViewControllerDelegate {
 
     func playerViewController(_ controller: AVPlayerViewController,
                               restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
-        guard controller.presentingViewController == nil, let top = UIApplication.shared.topController else {
-            return completionHandler(true)
-        }
+        // closed because something else is being opened: the small window only has to go away
+        guard controller === self.controller, controller.presentingViewController == nil,
+              let top = UIApplication.shared.topController else { return completionHandler(true) }
         top.present(controller, animated: true) { completionHandler(true) }
     }
 
