@@ -75,6 +75,19 @@ nonisolated extension String {
     /// Sites write an empty line when there is nothing to say
     var nonEmpty: String? { isEmpty ? nil : self }
 
+    /// Shops and books describe themselves in HTML
+    var withoutTags: String {
+        replacing(/<br\s*\/?>/, with: "\n")
+            .replacing(/<[^>]+>/, with: "")
+            .replacing("&#xa0;", with: " ")
+            .replacing("&quot;", with: "\"")
+            .replacing("&lt;", with: "<")
+            .replacing("&gt;", with: ">")
+            .replacing("&amp;", with: "&")
+            .replacing(/\n\s*\n\s*/, with: "\n\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// "1999-10-15" -> 1999
     var leadingYear: Int? { split(separator: "-").first.flatMap { Int($0) } }
 

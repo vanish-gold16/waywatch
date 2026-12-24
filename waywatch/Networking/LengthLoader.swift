@@ -23,7 +23,8 @@ enum LengthLoader {
                 let id = item.persistentModelID
                 do {
                     let length = try await Catalog.length(of: item.media)
-                    if !item.isDeleted, item.modelContext != nil { context.setLength(length, of: item) }
+                    // meanwhile a file could have brought its own number of pages
+                    if !item.isDeleted, item.modelContext != nil, item.needsLength { context.setLength(length, of: item) }
                 } catch {
                     failed.insert(id)
                     // the rest would get the same answer

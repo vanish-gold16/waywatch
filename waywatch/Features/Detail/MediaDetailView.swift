@@ -40,6 +40,9 @@ struct MediaDetailView: View {
             if let item, Watching.isAvailable(for: media.type) {
                 WatchingSection(item: item, isLinking: $isLinking)
             }
+            if let item, media.type == .book {
+                BookSection(item: item)
+            }
             if let item {
                 ProgressSection(item: item, isLogging: $isLogging)
             }
@@ -103,7 +106,7 @@ struct MediaDetailView: View {
     private func loadLength() async {
         guard let item, item.needsLength else { return }
         // nobody waits for it, and the next opening tries again
-        guard let length = try? await Catalog.length(of: media), !Task.isCancelled else { return }
+        guard let length = try? await Catalog.length(of: media), !Task.isCancelled, item.needsLength else { return }
         modelContext.setLength(length, of: item)
     }
 
@@ -112,7 +115,7 @@ struct MediaDetailView: View {
     private var header: some View {
         Section {
             VStack(spacing: Waywatch.Space.x4) {
-                PosterView(media: details ?? media, height: 260, cornerRadius: Waywatch.Radius.md)
+                PosterView(media: pictured, height: 260, cornerRadius: Waywatch.Radius.md)
                     .shadow(radius: 12, y: 6)
                 VStack(spacing: Waywatch.Space.x1) {
                     Text(media.name)
@@ -140,6 +143,13 @@ struct MediaDetailView: View {
         }
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets())
+    }
+
+    /// The cover of a book can come later, from its page in the catalog or out of the user's file
+    private var pictured: Media {
+        var media = details ?? media
+        media.poster = item?.media.poster ?? media.poster
+        return media
     }
 
     private var statusButton: some View {

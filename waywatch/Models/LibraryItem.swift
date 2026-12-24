@@ -49,9 +49,13 @@ class LibraryItem {
     var readingSlug: String? = nil
     /// Ids of the chapters or issues on that site
     var readChapters: [Int] = []
-    /// Where the reader was closed: the chapter and the part of it behind, from 0 to 1
+    /// Where the reader was closed: the chapter and the part of it behind, from 0 to 1.
+    /// A book has no chapter here, and the part is that of the whole book
     var openChapter: Int? = nil
     var openPosition: Double = 0
+
+    /// The exact place in the user's own file, in the words of Readium. The file itself is on the disk, see `BookStore`
+    var bookPlace: String? = nil
 
     /// The same work on the sites it is watched on, see `Watching`. The first one is AniLibria
     var releaseId: Int? = nil
@@ -73,14 +77,16 @@ class LibraryItem {
         self.creator = media.creator
         self.overview = media.overview
         self.rating = media.rating
-        self.poster = media.poster
+        // the way to the cover from a file changes with every update of the app, so it is made anew in `media`
+        self.poster = media.poster?.isFileURL == true ? nil : media.poster
         self.year = media.year
         self.genres = media.genres
         self.page = media.page
     }
 
     var media: Media {
-        Media(sourceId: sourceId, type: type, name: name, creator: creator, poster: poster,
+        Media(sourceId: sourceId, type: type, name: name, creator: creator,
+              poster: poster ?? (type == .book ? BookStore.cover(of: sourceId) : nil),
               overview: overview, year: year, rating: rating, genres: genres, page: page)
     }
 
@@ -215,6 +221,7 @@ extension ModelContext {
             for site in WatchingSite.allCases {
                 if let release = item.release(on: site) { forgetFiles(of: release) }
             }
+            if item.type == .book { BookStore.shared.deleteEverything(of: item.sourceId) }
             delete(item)
         }
         // The lists leave the work out at once, but a row or a section that is still going away

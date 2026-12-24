@@ -6,6 +6,12 @@
 	objectVersion = 90;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		000000000000000000000050 /* ReadiumShared in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000000000040 /* ReadiumShared */; };
+		000000000000000000000051 /* ReadiumStreamer in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000000000041 /* ReadiumStreamer */; };
+		000000000000000000000052 /* ReadiumNavigator in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000000000042 /* ReadiumNavigator */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		000000000000000000000120 /* waywatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = waywatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -22,6 +28,9 @@
 		000000000000000130000000 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				000000000000000000000050 /* ReadiumShared in Frameworks */,
+				000000000000000000000051 /* ReadiumStreamer in Frameworks */,
+				000000000000000000000052 /* ReadiumNavigator in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -60,6 +69,11 @@
 				000000000000000000000010 /* waywatch */,
 			);
 			name = waywatch;
+			packageProductDependencies = (
+				000000000000000000000040 /* ReadiumShared */,
+				000000000000000000000041 /* ReadiumStreamer */,
+				000000000000000000000042 /* ReadiumNavigator */,
+			);
 			productName = MyApp;
 			productReference = 000000000000000000000120 /* waywatch.app */;
 			productType = "com.apple.product-type.application";
@@ -88,6 +102,9 @@
 			);
 			mainGroup = 000000000000000000000001;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				000000000000000000000030 /* XCRemoteSwiftPackageReference "swift-toolkit" */,
+			);
 			preferredProjectObjectVersion = 90;
 			productRefGroup = 000000000000000000000020 /* Products */;
 			projectDirPath = "";
@@ -353,6 +370,35 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		000000000000000000000030 /* XCRemoteSwiftPackageReference "swift-toolkit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/readium/swift-toolkit.git";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 3.11.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		000000000000000000000040 /* ReadiumShared */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 000000000000000000000030 /* XCRemoteSwiftPackageReference "swift-toolkit" */;
+			productName = ReadiumShared;
+		};
+		000000000000000000000041 /* ReadiumStreamer */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 000000000000000000000030 /* XCRemoteSwiftPackageReference "swift-toolkit" */;
+			productName = ReadiumStreamer;
+		};
+		000000000000000000000042 /* ReadiumNavigator */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 000000000000000000000030 /* XCRemoteSwiftPackageReference "swift-toolkit" */;
+			productName = ReadiumNavigator;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 000000000000000000000000 /* Project object */;
 }

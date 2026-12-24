@@ -21,10 +21,15 @@ struct BookCover<Placeholder: View>: View {
                 placeholder
             }
         }
-        .task(id: url) {
-            guard let url, let data = try? await BookCovers.load(url) else { return }
-            image = UIImage(data: data)
+        .task(id: source) {
+            guard let url else { return image = nil }
+            if let data = try? await BookCovers.load(url) { image = UIImage(data: data) }
         }
+    }
+
+    /// Another file of the same book brings another picture to the same address
+    private var source: String {
+        "\(url?.absoluteString ?? "") \(url?.isFileURL == true ? BookStore.shared.version : 0)"
     }
 }
 
@@ -33,6 +38,8 @@ private enum BookCovers {
     private static var guests: [String: Guest] = [:]
 
     static func load(_ url: URL) async throws -> Data {
+        // out of the user's own file
+        if url.isFileURL { return try Data(contentsOf: url) }
         let site = url.host() ?? ""
         let guest = guests[site] ?? Guest()
         guests[site] = guest

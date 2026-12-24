@@ -24,6 +24,7 @@ extension LibraryItem {
         if finishedAt != nil { losses.append("the day you finished it") }
         if hasSessions { losses.append("\(logged.reduce(0) { $0 + $1.seconds }.timeSpent) of logged time") }
         if !downloads.isEmpty { losses.append("the downloads") }
+        if bookURL != nil { losses.append("your own file") }
         if !readChapters.isEmpty {
             losses.append("the marks on read \(type.unit ?? "chapter")s")
         } else if progress > 0, status != .completed {
@@ -46,7 +47,8 @@ private struct RemovalDialog: ViewModifier {
         ) { item in
             Button("Remove", role: .destructive) { modelContext.removeFromLibrary(item.media) }
         } message: { item in
-            Text("Along with \(item.losses.formatted(.list(type: .and).locale(.interface))).")
+            let losses = "Along with \(item.losses.formatted(.list(type: .and).locale(.interface)))."
+            Text(item.bookURL == nil ? losses : "\(losses) The app can’t download the file again.")
         }
     }
 }

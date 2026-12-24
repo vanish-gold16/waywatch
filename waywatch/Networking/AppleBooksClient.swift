@@ -68,17 +68,3 @@ private extension AppleBooksClient {
         }
     }
 }
-
-private nonisolated extension String {
-    var withoutTags: String {
-        replacing(/<br\s*\/?>/, with: "\n")
-            .replacing(/<[^>]+>/, with: "")
-            .replacing("&#xa0;", with: " ")
-            .replacing("&quot;", with: "\"")
-            .replacing("&lt;", with: "<")
-            .replacing("&gt;", with: ">")
-            .replacing("&amp;", with: "&")
-            .replacing(/\n\s*\n\s*/, with: "\n\n")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-}
