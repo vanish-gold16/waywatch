@@ -125,6 +125,9 @@ class LibraryItem {
 
 // MARK: - Library operations
 
+/// Saves a removed work once it has left the screen, see `removeFromLibrary`
+private var removal: Task<Void, Never>?
+
 extension ModelContext {
 
     func libraryItem(for media: Media) -> LibraryItem? {
@@ -250,8 +253,11 @@ extension ModelContext {
         }
         // The lists leave the work out at once, but a row or a section that is still going away
         // may read it again. After saving there is nothing to read, and that stops the app
-        Task {
+        removal?.cancel()
+        removal = Task {
             try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            removal = nil
             saveNow()
         }
     }
@@ -268,7 +274,8 @@ extension ModelContext {
     /// Autosave comes with a delay, and a change made just before the app is stopped
     /// from Xcode or crashes would be lost
     func saveNow() {
-        guard hasChanges else { return }
+        // any save would take the removed work away too early
+        guard hasChanges, removal == nil else { return }
         do {
             try save()
         } catch {
