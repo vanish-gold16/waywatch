@@ -81,16 +81,7 @@ struct ReleaseSheet: View {
 
     private func row(for release: Release) -> some View {
         HStack(spacing: Waywatch.Space.x3) {
-            if let cover = release.cover {
-                AsyncImage(url: cover) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    Color(.secondarySystemFill)
-                }
-                .frame(width: 56, height: 84)
-                .clipShape(.rect(cornerRadius: Waywatch.Radius.sm))
-                .accessibilityHidden(true)
-            }
+            if let cover = release.cover { SiteCover(url: cover, load: site.source.cover) }
             VStack(alignment: .leading, spacing: Waywatch.Space.x1) {
                 Text(release.name)
                     .font(.headline)

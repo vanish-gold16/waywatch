@@ -2,17 +2,20 @@
 //  Guest.swift
 //  waywatch
 //
-//  Good manners on somebody else's site: the app names itself, leaves some time between
-//  requests, and stops for a while as soon as the site says no
+//  Good manners on somebody else's site: the app says that it is a program, leaves some time
+//  between requests, and stops for a while as soon as the site says no
 //
 import Foundation
 
 final class Guest {
 
+    /// What the sites hear instead of the name of the app. The system would send that one by itself
+    static let usualName = "personal-library/1.0"
+
     private let name: String
     private var pausedUntil = Date.distantPast
 
-    init(name: String) { self.name = name }
+    init(name: String = usualName) { self.name = name }
 
     func send(_ request: URLRequest) async throws -> Data {
         guard pausedUntil < .now else { throw GuestError.paused(until: pausedUntil) }

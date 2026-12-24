@@ -10,7 +10,7 @@ import Foundation
 
 enum EpisodeLoader {
 
-    private static let guest = Guest(name: AniLibriaClient.userAgent)
+    private static let guest = Guest()
     private static var turn = Turn(every: .seconds(1))
 
     /// Pieces that are already here are not asked for again, so a download goes on from where

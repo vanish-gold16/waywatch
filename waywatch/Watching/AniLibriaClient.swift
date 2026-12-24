@@ -10,11 +10,9 @@ final class AniLibriaClient: EpisodeSource {
 
     static let shared = AniLibriaClient()
 
-    /// The player introduces itself with it too
-    static let userAgent = "waywatch/1.0 (personal player)"
     private static let site = URL(string: "https://anilibria.top")!
 
-    private let guest = Guest(name: userAgent)
+    private let guest = Guest()
     private var turn = Turn(every: .seconds(1))
 
     func search(_ query: String) async throws -> [Release] {
@@ -52,6 +50,8 @@ final class AniLibriaClient: EpisodeSource {
             )
         }
     }
+
+    func cover(at url: URL) async throws -> Data { try await guest.send(URLRequest(url: url)) }
 
     private func load<Answer: Decodable>(_ path: String, query: [URLQueryItem] = []) async throws -> Answer {
         var url = Self.site.appending(path: "api/v1/\(path)")

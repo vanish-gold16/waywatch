@@ -12,7 +12,7 @@ struct LibSocial {
     static let mangaLib = LibSocial(siteId: 1)
     static let animeLib = LibSocial(siteId: 5)
 
-    static let guest = Guest(name: "waywatch/1.0 (personal reader)")
+    static let guest = Guest()
     /// One for both sites, because behind them is one server
     private static var turn = Turn(every: .seconds(1))
     private static let api = URL(string: "https://api.lib.social/api/")!

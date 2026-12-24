@@ -79,7 +79,7 @@ final class Player: NSObject {
             buttons.failure = WatchingError.noVideo.localizedDescription
             return
         }
-        let video = AVPlayerItem(asset: AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: AniLibriaClient.userAgent]))
+        let video = AVPlayerItem(asset: AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: Guest.usualName]))
         video.externalMetadata = [
             Self.metadata(.commonIdentifierTitle, [episode.title, episode.name].compactMap(\.self).joined(separator: " · ")),
             Self.metadata(.iTunesMetadataTrackSubTitle, sitting.item.name),

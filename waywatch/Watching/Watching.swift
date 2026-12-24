@@ -103,6 +103,12 @@ enum WatchingSite: String, Codable, CaseIterable, Identifiable {
 protocol EpisodeSource {
     func search(_ query: String) async throws -> [Release]
     func episodes(of release: Int) async throws -> [Episode]
+    func cover(at url: URL) async throws -> Data
+}
+
+/// Not every site gives its covers away
+extension EpisodeSource {
+    func cover(at url: URL) async throws -> Data { throw URLError(.unsupportedURL) }
 }
 
 /// A title on one of the sites; both count them from one

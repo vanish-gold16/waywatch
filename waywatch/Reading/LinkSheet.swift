@@ -99,7 +99,7 @@ private struct TitleRow: View {
     var body: some View {
         let title = full ?? title
         HStack(spacing: Waywatch.Space.x3) {
-            if let cover = title.cover { SiteCover(url: cover, site: site) }
+            if let cover = title.cover { SiteCover(url: cover, load: site.source.cover) }
             VStack(alignment: .leading, spacing: Waywatch.Space.x1) {
                 Text(title.name)
                     .font(.headline)
@@ -120,28 +120,5 @@ private struct TitleRow: View {
         .contentShape(.rect)
         // the names are enough to choose when this doesn't work out
         .task(id: title.slug) { full = try? await site.source.details(of: title) }
-    }
-}
-
-private struct SiteCover: View {
-
-    let url: URL
-    let site: ReadingSite
-
-    @State private var image: UIImage?
-
-    var body: some View {
-        Color(.secondarySystemFill)
-            .overlay {
-                if let image { Image(uiImage: image).resizable().scaledToFill() }
-            }
-            .frame(width: 56, height: 84)
-            .clipShape(.rect(cornerRadius: Waywatch.Radius.sm))
-            .accessibilityHidden(true)
-            .task(id: url) {
-                // without a cover the names are still enough to choose
-                guard let data = try? await site.source.cover(at: url) else { return }
-                image = UIImage(data: data)
-            }
     }
 }

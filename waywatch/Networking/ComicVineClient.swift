@@ -11,7 +11,7 @@ import Foundation
 struct ComicVineClient: MediaSource {
 
     private static let api = URL(string: "https://comicvine.gamespot.com/api/")!
-    private static let guest = Guest(name: "personal-library/1.0")
+    private static let guest = Guest()
     /// Several requests in one second already look like an attack from there
     private static var turn = Turn(every: .seconds(1))
 
