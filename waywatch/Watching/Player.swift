@@ -37,7 +37,7 @@ final class Player: NSObject {
         self.controller = controller
         observe()
         UIApplication.shared.topController?.present(controller, animated: true)
-        play(sitting.episode, at: sitting.second)
+        play()
     }
 
     /// Only if this title is on
@@ -63,8 +63,12 @@ final class Player: NSObject {
 
     // MARK: - Playing
 
-    private func play(_ episode: Episode, at second: Double = 0) {
+    /// The sitting knows what is on and where it begins
+    private func play() {
         guard let sitting else { return }
+        let episode = sitting.episode
+        buttons.hasPrevious = sitting.previous != nil
+        buttons.hasNext = sitting.next != nil
         buttons.offer = nil
         buttons.failure = nil
 
@@ -81,7 +85,7 @@ final class Player: NSObject {
             Self.metadata(.iTunesMetadataTrackSubTitle, sitting.item.name),
         ]
         player.replaceCurrentItem(with: video)
-        if second > 0 { player.seek(to: CMTime(seconds: second, preferredTimescale: 600)) }
+        if sitting.second > 0 { player.seek(to: CMTime(seconds: sitting.second, preferredTimescale: 600)) }
         player.play()
     }
 
@@ -115,9 +119,15 @@ final class Player: NSObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] note in
                 guard let self, note.object as? AVPlayerItem === player.currentItem,
-                      let next = sitting?.startNext() else { return }
-                play(next)
+                      sitting?.startNext() == true else { return }
+                play()
             }
+            .store(in: &observers)
+        // the system controls don't say when they come and go, but the status bar does it with them
+        Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+            .map { [weak self] _ in self?.controller?.prefersStatusBarHidden == false }
+            .removeDuplicates()
+            .sink { [weak self] in self?.buttons.areControlsShown = $0 }
             .store(in: &observers)
     }
 
@@ -125,15 +135,15 @@ final class Player: NSObject {
         guard let sitting else { return }
         sitting.tick(at: player.currentTime().seconds, of: player.currentItem?.duration.seconds,
                      isPlaying: player.timeControlStatus == .playing)
-        updateButtons()
+        updateOffer()
     }
 
     // MARK: - Buttons over the picture
 
-    private func updateButtons() {
+    private func updateOffer() {
         guard let sitting else { return }
-        let offer: PlayerButtons.Offer? = if let opening = sitting.episode.opening,
-                                             sitting.second >= opening.start, sitting.second < opening.end - 3 {
+        let offer: PlayerButtons.Action? = if let opening = sitting.episode.opening,
+                                              sitting.second >= opening.start, sitting.second < opening.end - 3 {
             .skipOpening
         } else if sitting.isAtEnd, sitting.next != nil {
             .nextEpisode
@@ -143,34 +153,50 @@ final class Player: NSObject {
         if buttons.offer != offer { buttons.offer = offer }
     }
 
-    private func accept(_ offer: PlayerButtons.Offer) {
+    private func perform(_ action: PlayerButtons.Action) {
         guard let sitting else { return }
-        switch offer {
+        switch action {
         case .skipOpening:
             guard let end = sitting.episode.opening?.end else { return }
             player.seek(to: CMTime(seconds: end, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .positiveInfinity)
             buttons.offer = nil
-        case .nextEpisode:
-            guard let next = sitting.next else { return }
-            sitting.start(next)
-            play(next)
+        case .previousEpisode, .nextEpisode:
+            guard let episode = action == .nextEpisode ? sitting.next : sitting.previous else { return }
+            sitting.start(episode)
+            play()
         }
     }
 
     private func addButtons(to controller: AVPlayerViewController) {
-        buttons.action = { [weak self] in self?.accept($0) }
-        let host = UIHostingController(rootView: PlayerButtons(model: buttons))
-        host.view.backgroundColor = .clear
-        host.sizingOptions = .intrinsicContentSize
-        host.view.translatesAutoresizingMaskIntoConstraints = false
-        controller.addChild(host)
-        controller.view.addSubview(host.view)
+        buttons.perform = { [weak self] in self?.perform($0) }
+        // in line with the system controls: they keep to the safe area, and to a margin where there is none
+        let line = UILayoutGuide()
+        controller.view.addLayoutGuide(line)
+        let width = line.widthAnchor.constraint(equalTo: controller.view.safeAreaLayoutGuide.widthAnchor)
+        width.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            host.view.trailingAnchor.constraint(equalTo: controller.view.safeAreaLayoutGuide.trailingAnchor, constant: -Waywatch.Space.x4),
-            // above the timeline of the system controls
-            host.view.bottomAnchor.constraint(equalTo: controller.view.safeAreaLayoutGuide.bottomAnchor, constant: -112),
+            width,
+            line.widthAnchor.constraint(lessThanOrEqualTo: controller.view.widthAnchor, constant: -40),
+            line.centerXAnchor.constraint(equalTo: controller.view.centerXAnchor),
+            // above the timeline
+            line.bottomAnchor.constraint(equalTo: controller.view.safeAreaLayoutGuide.bottomAnchor, constant: -112),
         ])
-        host.didMove(toParent: controller)
+        // two views, because one would catch the touches between them
+        for side in HorizontalEdge.allCases {
+            let host = UIHostingController(rootView: PlayerButtons(side: side, model: buttons))
+            host.view.backgroundColor = .clear
+            host.sizingOptions = .intrinsicContentSize
+            host.view.translatesAutoresizingMaskIntoConstraints = false
+            controller.addChild(host)
+            controller.view.addSubview(host.view)
+            NSLayoutConstraint.activate([
+                side == .leading
+                    ? host.view.leadingAnchor.constraint(equalTo: line.leadingAnchor)
+                    : host.view.trailingAnchor.constraint(equalTo: line.trailingAnchor),
+                host.view.bottomAnchor.constraint(equalTo: line.bottomAnchor),
+            ])
+            host.didMove(toParent: controller)
+        }
     }
 }
 
@@ -236,38 +262,85 @@ extension UIApplication {
 
 struct PlayerButtons: View {
 
-    enum Offer { case skipOpening, nextEpisode }
+    enum Action {
+        case skipOpening, previousEpisode, nextEpisode
+
+        var title: String {
+            switch self {
+            case .skipOpening: "Skip Opening"
+            case .previousEpisode: "Previous Episode"
+            case .nextEpisode: "Next Episode"
+            }
+        }
+
+        var icon: String {
+            switch self {
+            case .skipOpening: "forward.fill"
+            case .previousEpisode: "backward.end.fill"
+            case .nextEpisode: "forward.end.fill"
+            }
+        }
+    }
 
     @Observable
     final class Model {
-        var offer: Offer?
+        var hasPrevious = false
+        var hasNext = false
+        /// The ones of the system. The buttons for other episodes come and go with them
+        var areControlsShown = false
+        /// Stays without them too, for as long as it makes sense
+        var offer: Action?
         var failure: String?
-        @ObservationIgnored var action: (Offer) -> Void = { _ in }
+        @ObservationIgnored var perform: (Action) -> Void = { _ in }
     }
 
+    /// The other episodes are on one side, what is offered on the other, so nothing moves under the finger
+    let side: HorizontalEdge
     let model: Model
 
     var body: some View {
-        VStack(alignment: .trailing) {
-            if let failure = model.failure {
-                Label(failure, systemImage: "exclamationmark.triangle")
-                    .font(.subheadline)
-                    .padding(Waywatch.Space.x3)
-                    .glassEffect()
-            }
-            switch model.offer {
-            case .skipOpening:
-                Button("Skip Opening", systemImage: "forward.fill") { model.action(.skipOpening) }
-            case .nextEpisode:
-                Button("Next Episode", systemImage: "forward.end.fill") { model.action(.nextEpisode) }
-            case nil:
-                EmptyView()
+        Group {
+            switch side {
+            case .leading: episodes
+            case .trailing: offer
             }
         }
         .buttonStyle(.glass)
         .controlSize(.large)
-        .animation(.snappy, value: model.offer)
         // the video is dark whatever the theme is
         .environment(\.colorScheme, .dark)
+    }
+
+    private var episodes: some View {
+        VStack(alignment: .leading) {
+            if let failure = model.failure {
+                Label(failure, systemImage: "exclamationmark.triangle")
+                    .font(.subheadline)
+                    // the view is as wide as it wants to be, and a long text would want more than the screen
+                    .frame(idealWidth: 300)
+                    .padding(Waywatch.Space.x3)
+                    .glassEffect(in: .rect(cornerRadius: Waywatch.Space.x6))
+            }
+            if model.areControlsShown {
+                HStack {
+                    if model.hasPrevious { button(for: .previousEpisode) }
+                    if model.hasNext { button(for: .nextEpisode) }
+                }
+                .labelStyle(.iconOnly)
+                .buttonBorderShape(.circle)
+            }
+        }
+        .animation(.snappy, value: model.areControlsShown)
+    }
+
+    private var offer: some View {
+        ZStack {
+            if let offer = model.offer { button(for: offer) }
+        }
+        .animation(.snappy, value: model.offer)
+    }
+
+    private func button(for action: Action) -> some View {
+        Button(action.title, systemImage: action.icon) { model.perform(action) }
     }
 }

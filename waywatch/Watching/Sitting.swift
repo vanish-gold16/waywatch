@@ -48,6 +48,7 @@ final class Sitting {
     // MARK: - Episodes
 
     var next: Episode? { episodes.firstIndex(of: episode).flatMap { episodes.dropFirst($0 + 1).first } }
+    var previous: Episode? { episodes.firstIndex(of: episode).flatMap { episodes.prefix($0).last } }
 
     /// The ending is on, so it is time to offer the next one
     var isAtEnd: Bool { isFinished && second >= finishLine }
@@ -60,18 +61,19 @@ final class Sitting {
 
     /// The last one has ended by itself. Stops after a few: whoever fell asleep didn't watch
     /// the whole season
-    func startNext() -> Episode? {
-        guard let next, untouched < Self.untouchedLimit else { return nil }
+    func startNext() -> Bool {
+        guard let next, untouched < Self.untouchedLimit else { return false }
         untouched += 1
         change(to: next)
-        return next
+        return true
     }
 
     private func change(to episode: Episode) {
         pause()
         self.episode = episode
-        second = 0
-        savedPlace = 0
+        // so a button touched by mistake costs nothing
+        second = item.place(in: episode)
+        savedPlace = second
         length = nil
         isFinished = false
     }
@@ -112,7 +114,7 @@ final class Sitting {
 
     private func save() {
         if !isFinished, second >= 10 {
-            context.savePlace(second, in: episode, of: item)
+            context.savePlace(second, in: episode, among: episodes, of: item)
             savedPlace = second
         }
         session = context.saveSitting(session, seconds: Int(clock.seconds), units: finishedCount, of: item)

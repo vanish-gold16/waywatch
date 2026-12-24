@@ -47,7 +47,8 @@ extension ModelContext {
         WatchingStore.deleteEverything(of: release)
     }
 
-    func savePlace(_ second: Double, in episode: Episode, of item: LibraryItem) {
+    func savePlace(_ second: Double, in episode: Episode, among episodes: [Episode], of item: LibraryItem) {
+        guard !item.keepsPlace(from: episode, in: episodes) else { return }
         item.openEpisode = episode.id
         item.openSecond = second
         saveNow()
@@ -55,10 +56,12 @@ extension ModelContext {
 
     /// The episode was watched to its end. Returns false when it isn't the first time
     func finish(_ episode: Episode, in episodes: [Episode], of item: LibraryItem) -> Bool {
-        // the next one is where to go on from, also when everything is watched again
-        let next = episodes.firstIndex(of: episode).flatMap { episodes.dropFirst($0 + 1).first }
-        item.openEpisode = next?.id
-        item.openSecond = 0
+        if !item.keepsPlace(from: episode, in: episodes) {
+            // the next one is where to go on from, also when everything is watched again
+            let next = episodes.firstIndex(of: episode).flatMap { episodes.dropFirst($0 + 1).first }
+            item.openEpisode = next?.id
+            item.openSecond = 0
+        }
         let unit = item.unit(of: episode, in: episodes)
         let isNew = unit > item.progress
         if isNew { item.progress = unit }
@@ -124,5 +127,16 @@ extension LibraryItem {
             return (open, openSecond)
         }
         return episodes.first { !isWatched($0, in: episodes) }.map { ($0, 0) }
+    }
+
+    /// An episode left in the middle opens where it was left
+    func place(in episode: Episode) -> Double { episode.id == openEpisode ? openSecond : 0 }
+
+    /// There is room for one place only. A new episode left in the middle keeps it while
+    /// an old one is being watched again
+    fileprivate func keepsPlace(from episode: Episode, in episodes: [Episode]) -> Bool {
+        guard status != .completed, isWatched(episode, in: episodes),
+              let next = nextEpisode(in: episodes) else { return false }
+        return next.second > 0
     }
 }

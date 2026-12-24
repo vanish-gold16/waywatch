@@ -43,9 +43,7 @@ struct EpisodesView: View {
                     ForEach(episodes) { episode in
                         HStack {
                             Button {
-                                // an episode left in the middle opens where it was left
-                                let second = episode.id == item.openEpisode ? item.openSecond : 0
-                                Watching.play(episode, at: second, in: episodes, of: item, context: modelContext)
+                                Watching.play(episode, at: item.place(in: episode), in: episodes, of: item, context: modelContext)
                             } label: {
                                 row(for: episode, isWatched: item.isWatched(episode, in: episodes))
                                     .contentShape(.rect)

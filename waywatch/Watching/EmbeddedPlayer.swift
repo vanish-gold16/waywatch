@@ -51,7 +51,7 @@ final class EmbeddedPlayer: NSObject {
         let screen = UIHostingController(rootView: EmbeddedPlayerView(player: player))
         screen.modalPresentationStyle = .fullScreen
         UIApplication.shared.topController?.present(screen, animated: true)
-        player.load(at: sitting.second)
+        player.load()
     }
 
     private init(_ sitting: Sitting) {
@@ -83,20 +83,20 @@ final class EmbeddedPlayer: NSObject {
     // MARK: - Episodes and translations
 
     var next: Episode? { sitting.next }
+    var previous: Episode? { sitting.previous }
 
-    func playNext() {
-        guard let next else { return }
-        sitting.start(next)
-        load(at: 0)
+    func play(_ episode: Episode) {
+        sitting.start(episode)
+        load()
     }
 
     func choose(_ translation: Translation) {
         sitting.choose(translation)
         self.translation = translation
-        show(translation, at: sitting.second)
+        show(translation)
     }
 
-    func load(at second: Double) {
+    func load() {
         episode = sitting.episode
         translations = nil
         translation = nil
@@ -110,7 +110,7 @@ final class EmbeddedPlayer: NSObject {
                 guard !Task.isCancelled else { return }
                 self.translations = translations
                 translation = usual(among: translations)
-                if let translation { show(translation, at: second) }
+                if let translation { show(translation) }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
@@ -130,12 +130,12 @@ final class EmbeddedPlayer: NSObject {
         page.loadHTMLString("<body style=\"background: black\">", baseURL: nil)
     }
 
-    private func show(_ translation: Translation, at second: Double) {
+    private func show(_ translation: Translation) {
         pageNumber += 1
         let address = translation.player.appending(queryItems: [
             // the same list is on the screen below
             URLQueryItem(name: "translations", value: "false"),
-            URLQueryItem(name: "start_from", value: String(Int(second))),
+            URLQueryItem(name: "start_from", value: String(Int(sitting.second))),
         ])
         guard let host = address.host() else { return }
         page.loadHTMLString("""
@@ -176,7 +176,7 @@ extension EmbeddedPlayer: WKScriptMessageHandler {
         case "kodik_player_pause":
             sitting.pause()
         case "kodik_player_video_ended":
-            if sitting.startNext() != nil { load(at: 0) }
+            if sitting.startNext() { load() }
         default:
             break
         }
@@ -193,7 +193,7 @@ extension EmbeddedPlayer: WKNavigationDelegate {
 
     /// The system takes the memory back while the app is away
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if let translation { show(translation, at: sitting.second) }
+        if let translation { show(translation) }
     }
 }
 
@@ -252,7 +252,7 @@ struct EmbeddedPlayerView: View {
     private var status: some View {
         if let failure = player.failure {
             Button {
-                player.load(at: player.sitting.second)
+                player.load()
             } label: {
                 Label(failure, systemImage: "arrow.clockwise")
             }
@@ -288,9 +288,15 @@ struct EmbeddedPlayerView: View {
                             ForEach(translations.filter(\.isSubtitles)) { Text($0.title).tag($0) }
                         }
                     }
+                } else if player.translations == nil {
+                    // keeps the buttons below where they are while the next episode is loading
+                    LabeledContent("Translation") {}
                 }
-                if player.next != nil {
-                    Button("Next Episode", systemImage: "forward.end.fill") { player.playNext() }
+                if let next = player.next {
+                    Button("Next Episode", systemImage: "forward.end.fill") { player.play(next) }
+                }
+                if let previous = player.previous {
+                    Button("Previous Episode", systemImage: "backward.end.fill") { player.play(previous) }
                 }
             } footer: {
                 Text("The video and the adverts before it come from Kodik.")
