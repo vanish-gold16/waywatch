@@ -199,6 +199,8 @@ extension ModelContext {
         if let session {
             session.seconds = seconds
             session.units = units
+            // a new season of a show that was finished
+            if units > 0 { session.isRepeat = false }
             saveNow()
             return session
         }
