@@ -48,7 +48,7 @@ struct LibraryView: View {
                 if items.isEmpty { emptyState }
             }
             .navigationTitle("Library")
-            .addsBooks(to: $path)
+            .addsFiles(to: $path)
             // a new book can take the place of the work that is open, and must not get its open sheets
             .navigationDestination(for: Media.self) { MediaDetailView(media: $0).id($0.id) }
             .navigationDestination(for: LibraryDestination.self) { destination in
@@ -67,7 +67,7 @@ struct LibraryView: View {
     private var emptyState: some View {
         ContentUnavailableView(
             "Your library is empty", systemImage: "books.vertical",
-            description: Text("Find something in Search or on Home and add it, or bring a book of your own.")
+            description: Text("Find something in Search or on Home and add it, or bring a movie or a book of your own.")
         )
         .background(Color(.systemGroupedBackground))
     }

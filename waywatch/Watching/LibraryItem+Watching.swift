@@ -56,6 +56,13 @@ extension ModelContext {
 
     /// The episode was watched to its end. Returns false when it isn't the first time
     func finish(_ episode: Episode, in episodes: [Episode], of item: LibraryItem) -> Bool {
+        if item.type == .movie {
+            // nothing to count, there is only one
+            item.rewindMovie()
+            if item.status != .completed { item.move(to: .completed) }
+            saveNow()
+            return false
+        }
         if !item.keepsPlace(from: episode, in: episodes) {
             // the next one is where to go on from, also when everything is watched again
             let next = episodes.firstIndex(of: episode).flatMap { episodes.dropFirst($0 + 1).first }

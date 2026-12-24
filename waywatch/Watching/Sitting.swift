@@ -11,7 +11,8 @@ import SwiftData
 final class Sitting {
 
     let item: LibraryItem
-    let release: ReleaseLink
+    /// nil when it is the user's own file, see `Videos`
+    let release: ReleaseLink?
     let episodes: [Episode]
     private let context: ModelContext
 
@@ -34,7 +35,7 @@ final class Sitting {
     private var untouched = 0
     private static let untouchedLimit = 3
 
-    init(_ episode: Episode, at second: Double, in episodes: [Episode], of item: LibraryItem, on release: ReleaseLink,
+    init(_ episode: Episode, at second: Double, in episodes: [Episode], of item: LibraryItem, on release: ReleaseLink?,
          context: ModelContext) {
         self.episode = episode
         self.second = second
@@ -43,6 +44,13 @@ final class Sitting {
         self.item = item
         self.release = release
         self.context = context
+    }
+
+    /// Where the picture comes from: a file on the phone, if there is one
+    var video: URL? {
+        guard let release else { return item.videoURL }
+        let file = WatchingStore.video(of: episode, of: release.id)
+        return FileManager.default.fileExists(atPath: file.path) ? file : episode.stream(for: .current)
     }
 
     // MARK: - Episodes
@@ -89,7 +97,7 @@ final class Sitting {
         if isPlaying { clock.touch() } else { clock.pause() }
 
         // moving the slider there and back doesn't finish an episode
-        if !isFinished, isPlaying, second >= finishLine {
+        if !isFinished, isPlaying, second >= finishLine, isMeant {
             isFinished = true
             if context.finish(episode, in: episodes, of: item) { finishedCount += 1 }
             save()
@@ -105,11 +113,15 @@ final class Sitting {
         save()
     }
 
+    /// Whoever only looks whether a file has its end hasn't watched the whole movie
+    private var isMeant: Bool { item.type != .movie || clock.seconds >= 60 }
+
     /// The ending is not worth staying for, and neither are the last minutes where nobody has marked it
     private var finishLine: Double {
         let length = length ?? episode.seconds ?? .infinity
         if let ending = episode.ending, ending.start > length / 2, ending.start < length { return ending.start }
-        return length * 0.9
+        // the titles of a movie are longer than those of an episode, but not by as much as the movie is
+        return length - min(length * 0.1, 600)
     }
 
     private func save() {
@@ -119,6 +131,23 @@ final class Sitting {
         }
         session = context.saveSitting(session, seconds: Int(clock.seconds), units: finishedCount, of: item)
         savedSeconds = clock.seconds
+    }
+
+    // MARK: - Sound of the user's own file
+
+    private static let usualSoundKey = "usualSound"
+
+    /// The one picked for this title, or the language picked last anywhere
+    var sounds: [String] {
+        [item.soundTrack, UserDefaults.standard.string(forKey: Self.usualSoundKey)].compactMap(\.self)
+    }
+
+    /// The name tells this track from the others in the file, the language can be met in any file
+    func choose(sound name: String, language: String) {
+        guard item.soundTrack != name else { return }
+        UserDefaults.standard.set(language, forKey: Self.usualSoundKey)
+        item.soundTrack = name
+        context.saveNow()
     }
 
     // MARK: - Translation

@@ -54,7 +54,8 @@ extension LibraryItem {
         let isKnown = switch type {
         case .game: true
         case .manga, .comic, .book: unitCount != nil
-        case .movie, .album: unitMinutes != nil
+        case .movie: unitMinutes != nil || media.isOwnMovie
+        case .album: unitMinutes != nil
         case .show, .anime: unitMinutes != nil && unitCount != nil && releasedCount == nil
         }
         guard !isKnown else { return false }

@@ -23,6 +23,8 @@ struct MediaDetailView: View {
     @State private var isLinking = false
     @State private var reading: ReadingStart?
     @State private var isReadingBook = false
+    /// The user's file has turned out to be another movie, and the screen turns into its screen
+    @State private var successor: Media?
 
     init(media: Media) {
         self.media = media
@@ -33,6 +35,10 @@ struct MediaDetailView: View {
     private var item: LibraryItem? { sameId.first { $0.type == media.type } }
 
     var body: some View {
+        if let successor { MediaDetailView(media: successor) } else { content }
+    }
+
+    private var content: some View {
         List {
             header
             if let item, Reading.isAvailable(for: media.type), let site = ReadingSite(for: media.type) {
@@ -43,6 +49,9 @@ struct MediaDetailView: View {
             }
             if let item, media.type == .book {
                 BookSection(item: item, isReading: $isReadingBook)
+            }
+            if let item, media.type == .movie {
+                VideoSection(item: item, isLinking: $isLinking)
             }
             if let item {
                 ProgressSection(item: item, isLogging: $isLogging)
@@ -85,7 +94,13 @@ struct MediaDetailView: View {
         }
         .sheet(isPresented: $isLinking) {
             if let item {
-                if let site = ReadingSite(for: media.type) { LinkSheet(item: item, site: site) } else { ReleaseSheet(item: item) }
+                if let site = ReadingSite(for: media.type) {
+                    LinkSheet(item: item, site: site)
+                } else if media.type == .movie {
+                    VideoSheet(item: item) { successor = $0 }
+                } else {
+                    ReleaseSheet(item: item)
+                }
             }
         }
         .fullScreenCover(item: $reading) { start in

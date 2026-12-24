@@ -67,6 +67,8 @@ class LibraryItem {
     /// Where the player was closed: the episode and the second in it
     var openEpisode: String? = nil
     var openSecond: Double = 0
+    /// The sound picked in the user's own file, when there are several
+    var soundTrack: String? = nil
 
     @Relationship(deleteRule: .cascade, inverse: \Session.item) var sessions: [Session]? = []
 
@@ -86,8 +88,17 @@ class LibraryItem {
 
     var media: Media {
         Media(sourceId: sourceId, type: type, name: name, creator: creator,
-              poster: poster ?? (type == .book ? BookStore.cover(of: sourceId) : nil),
+              poster: poster ?? ownCover,
               overview: overview, year: year, rating: rating, genres: genres, page: page)
+    }
+
+    /// Out of the user's own file, for a work that no catalog has a picture of
+    private var ownCover: URL? {
+        switch type {
+        case .book: BookStore.cover(of: sourceId)
+        case .movie: VideoStore.shared.cover(of: "\(type.rawValue)-\(sourceId)")
+        case .show, .anime, .manga, .comic, .game, .album: nil
+        }
     }
 
     /// The user's score out of 100
@@ -105,7 +116,10 @@ class LibraryItem {
         if newStatus == .planned { startedAt = nil }
         let isFinishing = newStatus == .completed && status != .completed
         status = newStatus
-        if isFinishing { moveBookmark() }
+        if isFinishing {
+            moveBookmark()
+            rewindMovie()
+        }
     }
 }
 
@@ -228,6 +242,10 @@ extension ModelContext {
                 if let release = item.release(on: site) { forgetFiles(of: release) }
             }
             if item.type == .book { BookStore.shared.deleteEverything(of: item.sourceId) }
+            if item.type == .movie {
+                VideoImports.shared.cancel(media.id)
+                VideoStore.shared.deleteEverything(of: media.id)
+            }
             delete(item)
         }
         // The lists leave the work out at once, but a row or a section that is still going away

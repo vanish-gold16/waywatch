@@ -48,10 +48,10 @@ enum Catalog {
 // MARK: - Where the data comes from
 
 extension Media {
-    /// nil for a book that only the user's file knows about, and so is the address
+    /// nil for a movie or a book that only the user's file knows about, and so is the address
     var sourceName: String? {
         switch type {
-        case .movie, .show: "TMDB"
+        case .movie, .show: isOwnMovie ? nil : "TMDB"
         case .anime, .manga: "AniList"
         case .game: "IGDB"
         case .album: "Apple Music"
@@ -64,7 +64,7 @@ extension Media {
     var sourceURL: URL? {
         if let page { return page }
         let address: String? = switch type {
-        case .movie: "https://www.themoviedb.org/movie/\(sourceId)"
+        case .movie: isOwnMovie ? nil : "https://www.themoviedb.org/movie/\(sourceId)"
         case .show: "https://www.themoviedb.org/tv/\(sourceId)"
         case .anime: "https://anilist.co/anime/\(sourceId)"
         case .manga: "https://anilist.co/manga/\(sourceId)"

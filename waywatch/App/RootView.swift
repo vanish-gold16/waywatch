@@ -25,20 +25,23 @@ struct RootView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        // a book sent from another app
+        // a movie or a book sent from another app
         .onOpenURL { url in
             guard url.isFileURL else { return }
             selectedTab = .library
-            BookDesk.shared.bring(url)
+            Inbox.open(url)
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
                 ChapterDownloads.shared.queue.appDidBecomeActive()
                 EpisodeDownloads.shared.queue.appDidBecomeActive()
+                VideoImports.shared.queue.appDidBecomeActive()
             case .background:
                 ChapterDownloads.shared.queue.appDidEnterBackground()
                 EpisodeDownloads.shared.queue.appDidEnterBackground()
+                VideoImports.shared.queue.appDidEnterBackground()
+                Inbox.tidy()
             default: break
             }
         }

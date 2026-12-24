@@ -34,10 +34,11 @@ final class DownloadQueue<Job: Codable & Equatable> {
     /// for the progress shown by the system: the jobs already done since the last start
     @ObservationIgnored private var doneCount = 0
 
-    init(name: String, title: @escaping (Job) -> String, work: @escaping Work) {
+    /// The action is what the system calls the whole work while the app is away
+    init(name: String, action: String = "Downloading", title: @escaping (Job) -> String, work: @escaping Work) {
         self.title = title
         self.work = work
-        longWork = LongWork(name: name)
+        longWork = LongWork(name: name, action: action)
         file = URL.applicationSupportDirectory.appending(path: "Downloads/\(name).json")
         if let data = try? Data(contentsOf: file) { jobs = (try? JSONDecoder().decode([Job].self, from: data)) ?? [] }
     }

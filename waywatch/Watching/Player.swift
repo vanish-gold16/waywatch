@@ -2,7 +2,7 @@
 //  Player.swift
 //  waywatch
 //
-//  The system video player, for the sites that give the videos themselves.
+//  The system video player, for the sites that give the videos themselves and for the user's own files.
 //  It outlives the screen it was opened from: a picture in picture goes on without one
 //
 import AVKit
@@ -22,6 +22,9 @@ final class Player: NSObject {
 
     private var ticks: Any?
     private var observers: Set<AnyCancellable> = []
+    /// Several sound tracks in one file, nil until the usual one is picked
+    private var sounds: AVMediaSelectionGroup?
+    private var heard: AVMediaSelectionOption?
 
     // MARK: - Opening and closing
 
@@ -43,6 +46,13 @@ final class Player: NSObject {
     /// Only if this title is on
     func close(_ release: ReleaseLink) {
         guard sitting?.release == release else { return }
+        controller?.dismiss(animated: true)
+        close()
+    }
+
+    /// Only if this is the user's own file that is on
+    func closeFile(of work: String) {
+        guard let sitting, sitting.release == nil, sitting.item.media.id == work else { return }
         controller?.dismiss(animated: true)
         close()
     }
@@ -72,21 +82,41 @@ final class Player: NSObject {
         buttons.offer = nil
         buttons.failure = nil
 
-        let file = WatchingStore.video(of: episode, of: sitting.release.id)
-        let isSaved = FileManager.default.fileExists(atPath: file.path)
-        guard let url = isSaved ? file : episode.stream(for: .current) else {
+        guard let url = sitting.video else {
             player.replaceCurrentItem(with: nil)
             buttons.failure = WatchingError.noVideo.localizedDescription
             return
         }
         let video = AVPlayerItem(asset: AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: Guest.usualName]))
-        video.externalMetadata = [
+        let name = sitting.item.name
+        video.externalMetadata = sitting.item.type == .movie ? [Self.metadata(.commonIdentifierTitle, name)] : [
             Self.metadata(.commonIdentifierTitle, [episode.title, episode.name].compactMap(\.self).joined(separator: " · ")),
-            Self.metadata(.iTunesMetadataTrackSubTitle, sitting.item.name),
+            Self.metadata(.iTunesMetadataTrackSubTitle, name),
         ]
         player.replaceCurrentItem(with: video)
         if sitting.second > 0 { player.seek(to: CMTime(seconds: sitting.second, preferredTimescale: 600)) }
         player.play()
+        sounds = nil
+        heard = nil
+        Task { await pickSound(for: video) }
+    }
+
+    /// The system begins every video with the language of the phone, and forgets what was picked instead
+    private func pickSound(for video: AVPlayerItem) async {
+        guard let sounds = try? await video.asset.loadMediaSelectionGroup(for: .audible), sounds.options.count > 1,
+              let sitting, video === player.currentItem else { return }
+        let names = sounds.names
+        if let index = sitting.sounds.lazy.compactMap(names.firstIndex).first { video.select(sounds.options[index], in: sounds) }
+        self.sounds = sounds
+    }
+
+    /// The system picks by itself while the video is loading, so only what changes later was picked by the user
+    private func rememberSound() {
+        guard let sounds, let option = player.currentItem?.currentMediaSelection.selectedMediaOption(in: sounds) else { return }
+        if let heard, heard != option, let index = sounds.options.firstIndex(of: option) {
+            sitting?.choose(sound: sounds.names[index], language: option.englishName)
+        }
+        heard = option
     }
 
     private static func metadata(_ identifier: AVMetadataIdentifier, _ text: String) -> AVMetadataItem {
@@ -133,8 +163,9 @@ final class Player: NSObject {
 
     private func tick() {
         guard let sitting else { return }
-        sitting.tick(at: player.currentTime().seconds, of: player.currentItem?.duration.seconds,
-                     isPlaying: player.timeControlStatus == .playing)
+        let isPlaying = player.timeControlStatus == .playing
+        sitting.tick(at: player.currentTime().seconds, of: player.currentItem?.duration.seconds, isPlaying: isPlaying)
+        if isPlaying { rememberSound() }
         updateOffer()
     }
 
@@ -198,6 +229,25 @@ final class Player: NSObject {
             host.didMove(toParent: controller)
         }
     }
+}
+
+// MARK: - Sound tracks
+
+private extension AVMediaSelectionGroup {
+    /// "Russian", "Russian 2", "English": two translations into one language are often called the same
+    var names: [String] {
+        var counts: [String: Int] = [:]
+        return options.map { option in
+            let name = option.englishName, count = counts[name, default: 0] + 1
+            counts[name] = count
+            return count == 1 ? name : "\(name) \(count)"
+        }
+    }
+}
+
+private extension AVMediaSelectionOption {
+    /// The same after the language of the phone changes
+    var englishName: String { displayName(with: Locale(identifier: "en")) }
 }
 
 // MARK: - Full screen and picture in picture

@@ -12,13 +12,18 @@ import Foundation
 final class LongWork {
 
     private let name: String
+    /// "Downloading"
+    private let action: String
     private var task: BGContinuedProcessingTask?
     private var request: String?
     private var stop: () -> Void = {}
 
     var isRunning: Bool { task != nil }
 
-    init(name: String) { self.name = name }
+    init(name: String, action: String) {
+        self.name = name
+        self.action = action
+    }
 
     func begin(title: String, stop: @escaping () -> Void) {
         guard request == nil, let app = Bundle.main.bundleIdentifier else { return }
@@ -38,7 +43,7 @@ final class LongWork {
         }
         guard isAllowed else { return }
         request = id
-        let wish = BGContinuedProcessingTaskRequest(identifier: id, title: "Downloading", subtitle: title)
+        let wish = BGContinuedProcessingTaskRequest(identifier: id, title: action, subtitle: title)
         do {
             try BGTaskScheduler.shared.submit(wish)
         } catch {
@@ -58,7 +63,7 @@ final class LongWork {
     func report(_ part: Double, title: String) {
         guard let task else { return }
         task.progress.completedUnitCount = Int64(part * 1000)
-        if task.subtitle != title { task.updateTitle("Downloading", subtitle: title) }
+        if task.subtitle != title { task.updateTitle(action, subtitle: title) }
     }
 
     func end(success: Bool) {
