@@ -57,5 +57,7 @@ enum Waywatch {
         static let sm: CGFloat = 8
         /// posters on shelves and on the detail screen
         static let md: CGFloat = 12
+        /// widgets, the same as a section of a system list
+        static let lg: CGFloat = 24
     }
 }

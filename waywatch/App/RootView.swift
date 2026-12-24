@@ -2,7 +2,7 @@
 //  RootView.swift
 //  waywatch
 //
-//  Four tabs: what to pick next, everything already touched, where the time went, and search
+//  Three tabs: what to pick next, what the user already has, and search
 //
 import SwiftData
 import SwiftUI
@@ -17,11 +17,8 @@ struct RootView: View {
             Tab("Home", systemImage: "house", value: .home) {
                 HomeView()
             }
-            Tab("Ranked", systemImage: "list.number", value: .ranked) {
-                RankedView()
-            }
-            Tab("Stats", systemImage: "chart.bar.xaxis", value: .stats) {
-                StatsView()
+            Tab("Library", systemImage: "books.vertical", value: .library) {
+                LibraryView()
             }
             Tab(value: .search, role: .search) {
                 SearchView()
@@ -39,7 +36,7 @@ struct RootView: View {
 }
 
 enum AppTab: Hashable {
-    case home, ranked, stats, search
+    case home, library, search
 }
 
 #Preview {
