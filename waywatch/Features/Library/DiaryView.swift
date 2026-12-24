@@ -48,6 +48,7 @@ struct DiaryView: View {
                 }
             }
         }
+        .listStyle(.plain)
         .monospacedDigit()
         .overlay {
             if finished.isEmpty {

@@ -209,7 +209,12 @@ extension ModelContext {
             if let release = item.releaseId { forgetFiles(ofRelease: release) }
             delete(item)
         }
-        saveNow()
+        // The lists leave the work out at once, but a row or a section that is still going away
+        // may read it again. After saving there is nothing to read, and that stops the app
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            saveNow()
+        }
     }
 
     /// Older versions let the user save `notAdded` on an item that is in the library
