@@ -51,6 +51,7 @@ struct ReleaseSheet: View {
                 } else {
                     ProgressView()
                         .frame(maxWidth: .infinity)
+                        .listRowSeparator(.hidden)
                 }
             }
             .listStyle(.plain)

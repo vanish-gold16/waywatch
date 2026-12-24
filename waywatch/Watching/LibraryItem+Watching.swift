@@ -22,6 +22,8 @@ extension ModelContext {
     /// The player goes first: it writes into the work, which may be about to disappear
     func forgetFiles(ofRelease release: Int) {
         Player.shared.close(release)
+        // a piece on its way would create the folder again
+        EpisodeDownloads.shared.deleteAll(of: release)
         WatchingStore.deleteEverything(of: release)
     }
 

@@ -22,7 +22,7 @@ struct ChaptersView: View {
     @State private var isDeleting = false
     @State private var isUnlinking = false
 
-    private var downloads: Downloads { .shared }
+    private var downloads: ChapterDownloads { .shared }
 
     var body: some View {
         List {
@@ -32,18 +32,7 @@ struct ChaptersView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            if let problem = downloads.failure {
-                HStack {
-                    Label(problem, systemImage: "exclamationmark.arrow.circlepath")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    if !downloads.queue.isEmpty {
-                        Spacer()
-                        Button("Try Again") { downloads.start() }
-                            .buttonStyle(.borderless)
-                    }
-                }
-            }
+            DownloadFailure(queue: downloads.queue)
             if let chapters {
                 let read = Set(item.readChapters)
                 ForEach(chapters.reversed()) { chapter in
@@ -78,7 +67,7 @@ struct ChaptersView: View {
         .toolbar {
             Menu("More", systemImage: "ellipsis") {
                 let next = nextToDownload
-                Section(size > 0 ? "On This iPhone: \(size.formatted(.byteCount(style: .file).locale(.interface)))" : "Offline") {
+                Section(size > 0 ? "On This iPhone: \(size.fileSize)" : "Offline") {
                     ForEach([5, 20], id: \.self) { count in
                         Button("Download Next \(count)", systemImage: "arrow.down.circle") {
                             downloads.add(next.prefix(count), of: slug)
@@ -95,7 +84,7 @@ struct ChaptersView: View {
             }
         }
         .confirmationDialog("Delete all downloaded chapters?", isPresented: $isDeleting, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { downloads.delete(chapters ?? [], of: slug) }
+            Button("Delete", role: .destructive) { downloads.deleteAll(of: slug) }
         } message: {
             Text("They can be downloaded again while the site has them.")
         }
@@ -107,7 +96,7 @@ struct ChaptersView: View {
         } message: {
             Text("Downloaded chapters and the marks on read ones are deleted. The progress and the time stay.")
         }
-        .onChange(of: savedCount, initial: true) { size = savedCount > 0 ? ReadingStore.size(of: slug) : 0 }
+        .task(id: savedCount) { size = await DiskSpace.size(of: item.downloads) }
         .fullScreenCover(item: $start) { ReaderView(item: item, slug: slug, start: $0) }
         .refreshable { await load() }
         .task { await load() }
@@ -148,40 +137,14 @@ struct ChaptersView: View {
         }
     }
 
-    @ViewBuilder
     private func downloadButton(for chapter: Chapter) -> some View {
-        Group {
-            if downloads.isSaved(chapter, of: slug) {
-                Menu {
-                    Button("Delete Download", systemImage: "trash", role: .destructive) { downloads.delete([chapter], of: slug) }
-                } label: {
-                    Image(systemName: "arrow.down.circle.fill")
-                        .foregroundStyle(.tint)
-                }
-                .accessibilityLabel("Downloaded")
-            } else if downloads.isWaiting(chapter) {
-                Button { downloads.cancel(chapter) } label: {
-                    if downloads.queue.first?.chapter.id == chapter.id {
-                        Gauge(value: downloads.progress) {}
-                            .gaugeStyle(.accessoryCircularCapacity)
-                            .scaleEffect(0.42)
-                            .frame(width: 24, height: 24)
-                            .tint(.accentColor)
-                    } else {
-                        Image(systemName: "clock")
-                    }
-                }
-                .accessibilityLabel("Cancel Download")
-            } else {
-                Button { downloads.add([chapter], of: slug) } label: { Image(systemName: "arrow.down.circle") }
-                    .accessibilityLabel("Download")
-            }
+        DownloadButton(status: downloads.status(of: chapter, of: slug)) {
+            downloads.add([chapter], of: slug)
+        } cancel: {
+            downloads.cancel(chapter)
+        } delete: {
+            downloads.delete([chapter], of: slug)
         }
-        .font(.title3)
-        .foregroundStyle(.secondary)
-        .buttonStyle(.borderless)
-        .frame(width: 44, height: 44)
-        .contentShape(.rect)
     }
 
     private var savedCount: Int { (chapters ?? []).count { downloads.isSaved($0, of: slug) } }

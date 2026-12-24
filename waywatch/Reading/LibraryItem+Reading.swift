@@ -22,7 +22,7 @@ extension ModelContext {
 
     /// Downloads first: a chapter on its way would create the folder again
     func forgetFiles(of slug: String) {
-        Downloads.shared.cancelAll(of: slug)
+        ChapterDownloads.shared.cancelAll(of: slug)
         ReadingStore.deleteEverything(of: slug)
     }
 

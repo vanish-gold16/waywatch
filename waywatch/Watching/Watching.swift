@@ -70,8 +70,19 @@ enum VideoQuality: Int, CaseIterable, Identifiable {
     case low = 480, medium = 720, high = 1080
 
     static let key = "videoQuality"
-    static var current: Self { Self(rawValue: UserDefaults.standard.integer(forKey: key)) ?? .high }
+    /// On a screen of a phone the highest one costs twice the space for little difference
+    static let usual = Self.medium
+    static var current: Self { Self(rawValue: UserDefaults.standard.integer(forKey: key)) ?? .usual }
 
     var id: Int { rawValue }
     var title: String { "\(rawValue)p" }
+
+    /// Megabytes, for an episode of 24 minutes
+    var usualSize: Int {
+        switch self {
+        case .low: 140
+        case .medium: 300
+        case .high: 650
+        }
+    }
 }

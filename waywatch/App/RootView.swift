@@ -27,8 +27,12 @@ struct RootView: View {
         .tabBarMinimizeBehavior(.onScrollDown)
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: Downloads.shared.appDidBecomeActive()
-            case .background: Downloads.shared.appDidEnterBackground()
+            case .active:
+                ChapterDownloads.shared.queue.appDidBecomeActive()
+                EpisodeDownloads.shared.queue.appDidBecomeActive()
+            case .background:
+                ChapterDownloads.shared.queue.appDidEnterBackground()
+                EpisodeDownloads.shared.queue.appDidEnterBackground()
             default: break
             }
         }

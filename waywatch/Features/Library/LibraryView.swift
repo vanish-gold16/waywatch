@@ -14,6 +14,7 @@ enum LibraryDestination: Hashable {
     case stats
     case ranking
     case diary
+    case downloads
     case status(LibraryStatus)
 }
 
@@ -21,6 +22,9 @@ struct LibraryView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \LibraryItem.addedAt, order: .reverse) private var items: [LibraryItem]
+
+    /// Bytes on the phone
+    @State private var downloaded = 0
 
     var body: some View {
         NavigationStack {
@@ -31,6 +35,10 @@ struct LibraryView: View {
                     BestShelf(items: items)
                     statuses
                         .padding(.horizontal, Waywatch.Space.x4)
+                    if Reading.isEnabled || Watching.isEnabled {
+                        downloads
+                            .padding(.horizontal, Waywatch.Space.x4)
+                    }
                 }
                 .padding(.vertical, Waywatch.Space.x2)
             }
@@ -45,6 +53,7 @@ struct LibraryView: View {
                 case .stats: StatsView()
                 case .ranking: RankedView()
                 case .diary: DiaryView()
+                case .downloads: DownloadsView()
                 case .status(let status): StatusListView(status: status)
                 }
             }
@@ -88,27 +97,44 @@ struct LibraryView: View {
         VStack(spacing: 0) {
             ForEach(LibraryStatus.choices, id: \.self) { status in
                 NavigationLink(value: LibraryDestination.status(status)) {
-                    HStack(spacing: Waywatch.Space.x3) {
-                        Image(systemName: status.icon)
-                            .foregroundStyle(status.color)
-                            .frame(width: 28)
-                        Text(status.listTitle)
-                        Spacer()
-                        Text(items.count { $0.status == status }, format: .number)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.bold())
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding(Waywatch.Space.x4)
-                    .contentShape(.rect)
+                    row(status.listTitle, icon: status.icon, color: status.color,
+                        value: items.count { $0.status == status }.formatted(.number.locale(.interface)))
                 }
                 if status != LibraryStatus.choices.last { Divider().padding(.leading, 56) }
             }
         }
         .buttonStyle(.plain)
         .widgetBackground()
+    }
+
+    private var downloads: some View {
+        NavigationLink(value: LibraryDestination.downloads) {
+            row("Downloads", icon: "arrow.down.circle.fill", color: .accentColor,
+                value: waiting > 0 ? "\(waiting) on the way" : downloaded > 0 ? downloaded.fileSize : "None")
+        }
+        .buttonStyle(.plain)
+        .widgetBackground()
+        .task(id: waiting) { downloaded = await DiskSpace.size(of: items.flatMap(\.downloads)) }
+    }
+
+    private var waiting: Int { EpisodeDownloads.shared.queue.jobs.count + ChapterDownloads.shared.queue.jobs.count }
+
+    private func row(_ title: String, icon: String, color: Color, value: String) -> some View {
+        HStack(spacing: Waywatch.Space.x3) {
+            Image(systemName: icon)
+                .foregroundStyle(color)
+                .frame(width: 28)
+            Text(title)
+            Spacer()
+            Text(value)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            Image(systemName: "chevron.right")
+                .font(.footnote.bold())
+                .foregroundStyle(.tertiary)
+        }
+        .padding(Waywatch.Space.x4)
+        .contentShape(.rect)
     }
 }
 

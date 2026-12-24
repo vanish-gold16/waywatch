@@ -15,11 +15,15 @@ struct EpisodesView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
-    @AppStorage(VideoQuality.key) private var quality = VideoQuality.high
+    @AppStorage(VideoQuality.key) private var quality = VideoQuality.usual
 
     @State private var episodes: [Episode]?
     @State private var failure: String?
     @State private var isUnlinking = false
+    @State private var isDeleting = false
+    @State private var size = 0
+
+    private var downloads: EpisodeDownloads { .shared }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -30,22 +34,34 @@ struct EpisodesView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
+                DownloadFailure(queue: downloads.queue)
                 if let episodes {
                     ForEach(episodes) { episode in
-                        Button {
-                            // an episode left in the middle opens where it was left
-                            let second = episode.id == item.openEpisode ? item.openSecond : 0
-                            Player.shared.open(episode, at: second, in: episodes, of: item, context: modelContext)
-                        } label: {
-                            row(for: episode, isWatched: item.isWatched(episode, in: episodes))
-                                .contentShape(.rect)
+                        HStack {
+                            Button {
+                                // an episode left in the middle opens where it was left
+                                let second = episode.id == item.openEpisode ? item.openSecond : 0
+                                Player.shared.open(episode, at: second, in: episodes, of: item, context: modelContext)
+                            } label: {
+                                row(for: episode, isWatched: item.isWatched(episode, in: episodes))
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu { marks(for: episode, in: episodes) }
+                            downloadButton(for: episode)
                         }
-                        .buttonStyle(.plain)
-                        .contextMenu { marks(for: episode, in: episodes) }
+                    }
+                    if let unitCount = item.unitCount, !episodes.isEmpty, episodes.count < unitCount {
+                        // a dub can stop halfway, better to know it before the first episode
+                        Text("AniLibria has \(episodes.count) of \(unitCount) episodes.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .listRowSeparator(.hidden, edges: .bottom)
                     }
                 } else if failure == nil {
                     ProgressView()
                         .frame(maxWidth: .infinity)
+                        .listRowSeparator(.hidden)
                 }
             }
             .listStyle(.plain)
@@ -65,12 +81,33 @@ struct EpisodesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu("More", systemImage: "ellipsis") {
-                Picker("Quality", selection: $quality) {
-                    ForEach(VideoQuality.allCases) { Text($0.title).tag($0) }
+                Section(size > 0 ? "On This iPhone: \(size.fileSize)" : "Offline") {
+                    let next = nextToDownload
+                    ForEach([3, 12], id: \.self) { count in
+                        Button("Download Next \(count)", systemImage: "arrow.down.circle") {
+                            downloads.add(next.prefix(count), of: release)
+                        }
+                        .disabled(next.isEmpty)
+                    }
+                    Button("Delete Watched Episodes", systemImage: "checkmark.circle") {
+                        downloads.delete((episodes ?? []).filter { item.isWatched($0, in: episodes ?? []) }, of: release)
+                    }
+                    .disabled(size == 0)
+                    Button("Delete All Downloads", systemImage: "trash", role: .destructive) { isDeleting = true }
+                        .disabled(size == 0)
+                }
+                // for watching as well as for downloading
+                Picker("Quality", systemImage: "sparkles.tv", selection: $quality) {
+                    ForEach(VideoQuality.allCases) { Text("\($0.title), about \($0.usualSize) MB").tag($0) }
                 }
                 .pickerStyle(.menu)
                 Button("Unlink from AniLibria", systemImage: "personalhotspot.slash", role: .destructive) { isUnlinking = true }
             }
+        }
+        .confirmationDialog("Delete all downloaded episodes?", isPresented: $isDeleting, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { downloads.deleteAll(of: release) }
+        } message: {
+            Text("They can be downloaded again while the site has them.")
         }
         .confirmationDialog("Unlink from AniLibria?", isPresented: $isUnlinking, titleVisibility: .visible) {
             Button("Unlink", role: .destructive) {
@@ -78,8 +115,9 @@ struct EpisodesView: View {
                 dismiss()
             }
         } message: {
-            Text("The progress and the time stay.")
+            Text("Downloaded episodes are deleted. The progress and the time stay.")
         }
+        .task(id: savedCount) { size = await DiskSpace.size(of: WatchingStore.videos(of: release)) }
         .refreshable { await load() }
         .task { await load() }
     }
@@ -107,6 +145,25 @@ struct EpisodesView: View {
         }
     }
 
+    private func downloadButton(for episode: Episode) -> some View {
+        DownloadButton(status: downloads.status(of: episode, of: release)) {
+            downloads.add([episode], of: release)
+        } cancel: {
+            downloads.cancel(episode, of: release)
+        } delete: {
+            downloads.delete([episode], of: release)
+        }
+    }
+
+    private var savedCount: Int { (episodes ?? []).count { downloads.isSaved($0, of: release) } }
+
+    /// Episodes after the place where the user is, without those already here or on the way
+    private var nextToDownload: [Episode] {
+        guard let episodes, let first = item.nextEpisode(in: episodes)?.episode,
+              let place = episodes.firstIndex(of: first) else { return [] }
+        return episodes[place...].filter { !downloads.isSaved($0, of: release) && !downloads.isWaiting($0) }
+    }
+
     /// The progress is one number, so a mark always covers everything before it as well
     @ViewBuilder
     private func marks(for episode: Episode, in episodes: [Episode]) -> some View {
@@ -124,6 +181,7 @@ struct EpisodesView: View {
 
     private func load() async {
         if episodes == nil { episodes = WatchingStore.episodes(of: release) }
+        downloads.refresh(release)
         do {
             let fresh = try await AniLibriaClient.shared.episodes(of: release)
             episodes = fresh

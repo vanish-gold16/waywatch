@@ -15,7 +15,16 @@ extension View {
 
 extension LibraryItem {
     /// Whether something goes away that can't be brought back by adding the work again
-    var asksBeforeRemoval: Bool { hasSessions || readingSlug != nil }
+    var asksBeforeRemoval: Bool { !losses.isEmpty }
+
+    /// Only what is really there
+    fileprivate var losses: [String] {
+        var losses: [String] = []
+        if hasSessions { losses.append("\(logged.reduce(0) { $0 + $1.seconds }.timeSpent) of logged time") }
+        if !downloads.isEmpty { losses.append("the downloads") }
+        if !readChapters.isEmpty { losses.append("the marks on read chapters") }
+        return losses
+    }
 }
 
 private struct RemovalDialog: ViewModifier {
@@ -31,9 +40,7 @@ private struct RemovalDialog: ViewModifier {
         ) { item in
             Button("Remove", role: .destructive) { modelContext.removeFromLibrary(item.media) }
         } message: { item in
-            let time = item.hasSessions ? "\(item.logged.reduce(0) { $0 + $1.seconds }.timeSpent) of logged time" : nil
-            let files = item.readingSlug == nil ? nil : "the downloads"
-            Text("Along with \([time, files].compactMap(\.self).joined(separator: " and ")).")
+            Text("Along with \(item.losses.formatted(.list(type: .and).locale(.interface))).")
         }
     }
 }

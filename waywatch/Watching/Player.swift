@@ -114,7 +114,9 @@ final class Player: NSObject {
         buttons.offer = nil
         buttons.failure = nil
 
-        guard let url = episode.stream(for: .current) else {
+        let file = WatchingStore.video(of: episode, of: show.release)
+        let isSaved = FileManager.default.fileExists(atPath: file.path)
+        guard let url = isSaved ? file : episode.stream(for: .current) else {
             player.replaceCurrentItem(with: nil)
             buttons.failure = WatchingError.noVideo.localizedDescription
             return

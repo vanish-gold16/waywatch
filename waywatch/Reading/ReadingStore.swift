@@ -12,7 +12,7 @@ enum ReadingStore {
     private static let root = URL.applicationSupportDirectory.appending(path: "Reading")
 
     /// "34466--jeonjijeog-dogja-sijeom_" -> "34466"; the number alone is safe as a folder name
-    private static func folder(of slug: String) -> URL {
+    static func folder(of slug: String) -> URL {
         root.appending(path: String(slug.prefix { $0.isNumber }))
     }
 
@@ -50,7 +50,7 @@ enum ReadingStore {
     }
 
     static func pages(of chapter: Chapter, slug: String) async throws -> [Page] {
-        if let pages = savedPages(in: savedFolder(of: chapter, slug: slug)) ?? savedPages(in: cacheFolder(of: chapter)) { return pages }
+        if let pages = savedPages(in: savedFolder(of: chapter.id, slug: slug)) ?? savedPages(in: cacheFolder(of: chapter)) { return pages }
         let file = cacheFolder(of: chapter).appending(path: "pages.json")
         let pages = try await MangaLibClient.shared.pages(of: chapter, slug: slug)
         try FileManager.default.createDirectory(at: cacheFolder(of: chapter), withIntermediateDirectories: true)
@@ -60,7 +60,7 @@ enum ReadingStore {
 
     static func image(of page: Page, in chapter: Chapter, slug: String) async throws -> Data {
         let name = String(page.number)
-        if let data = try? Data(contentsOf: savedFolder(of: chapter, slug: slug).appending(path: name)) { return data }
+        if let data = try? Data(contentsOf: savedFolder(of: chapter.id, slug: slug).appending(path: name)) { return data }
         let file = cacheFolder(of: chapter).appending(path: name)
         if let data = try? Data(contentsOf: file) { return data }
         let data = try await MangaLibClient.shared.image(of: page)
@@ -75,8 +75,8 @@ enum ReadingStore {
 
     // MARK: - Downloaded chapters
 
-    private static func savedFolder(of chapter: Chapter, slug: String) -> URL {
-        folder(of: slug).appending(path: String(chapter.id))
+    private static func savedFolder(of chapter: Int, slug: String) -> URL {
+        folder(of: slug).appending(path: String(chapter))
     }
 
     /// A folder with a number for a name is a whole chapter, see `download`
@@ -88,7 +88,7 @@ enum ReadingStore {
     /// Pages gather in a folder on the side, which takes its place only when it is complete.
     /// So a chapter is either here as a whole or not here at all
     static func download(_ chapter: Chapter, of slug: String, progress: (Double) -> Void) async throws {
-        let place = savedFolder(of: chapter, slug: slug)
+        let place = savedFolder(of: chapter.id, slug: slug)
         guard !FileManager.default.fileExists(atPath: place.path) else { return }
         let pages = try await pages(of: chapter, slug: slug)
         // a new name every time: a cancelled download may still be cleaning up after itself
@@ -111,16 +111,8 @@ enum ReadingStore {
         try? FileManager.default.removeItem(at: cacheFolder(of: chapter))
     }
 
-    static func deleteSaved(_ chapter: Chapter, of slug: String) {
+    static func deleteSaved(_ chapter: Int, of slug: String) {
         try? FileManager.default.removeItem(at: savedFolder(of: chapter, slug: slug))
-    }
-
-    /// Bytes on the disk
-    static func size(of slug: String) -> Int {
-        let files = FileManager.default.enumerator(at: folder(of: slug), includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
-        return (files?.allObjects ?? []).reduce(0) { total, file in
-            total + ((file as? URL).flatMap { try? $0.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize } ?? 0)
-        }
     }
 
     // MARK: - Cleaning

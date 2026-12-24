@@ -127,7 +127,7 @@ final class MangaLibClient {
     }
 }
 
-enum ReadingError: LocalizedError {
+enum ReadingError: LocalizedError, LastingError {
     case noPages
 
     var errorDescription: String? {
