@@ -46,27 +46,6 @@ extension ModelContext {
         return true
     }
 
-    /// Writes the sitting down, or brings the one already written up to date.
-    /// Unlike `log`, leaves the progress alone: `finish` has moved it
-    func saveReading(_ session: Session?, seconds: Int, units: Int, of item: LibraryItem) -> Session? {
-        // a chapter opened by mistake is not a sitting
-        guard seconds >= 20 || units > 0 else { return session }
-        if let session {
-            session.seconds = seconds
-            session.units = units
-            saveNow()
-            return session
-        }
-        let session = Session(date: .now.addingTimeInterval(TimeInterval(-seconds)), seconds: seconds, units: units)
-        insert(session)
-        // the last chapter finishes the work before this evening is written down
-        session.isRepeat = units == 0 && item.isRepeat(on: session.date)
-        session.item = item
-        if item.status == .planned || item.status == .onHold { item.move(to: .progress) }
-        saveNow()
-        return session
-    }
-
     /// Marks by hand: they move the progress but take no time
     func setRead(_ isRead: Bool, _ chapters: some Collection<Chapter>, of item: LibraryItem) {
         let ids = Set(chapters.map(\.id))

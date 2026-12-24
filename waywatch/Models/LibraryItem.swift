@@ -53,6 +53,12 @@ class LibraryItem {
     var openChapter: Int? = nil
     var openPosition: Double = 0
 
+    /// The same work on the site it is watched on, see `Watching`
+    var releaseId: Int? = nil
+    /// Where the player was closed: the episode and the second in it
+    var openEpisode: String? = nil
+    var openSecond: Double = 0
+
     @Relationship(deleteRule: .cascade, inverse: \Session.item) var sessions: [Session]? = []
 
     init(from media: Media) {
@@ -154,6 +160,27 @@ extension ModelContext {
         saveNow()
     }
 
+    /// Writes the sitting down, or brings the one already written up to date.
+    /// Unlike `log`, leaves the progress alone: the reader or the player has already moved it
+    func saveSitting(_ session: Session?, seconds: Int, units: Int, of item: LibraryItem) -> Session? {
+        // something opened by mistake is not a sitting
+        guard seconds >= 20 || units > 0 else { return session }
+        if let session {
+            session.seconds = seconds
+            session.units = units
+            saveNow()
+            return session
+        }
+        let session = Session(date: .now.addingTimeInterval(TimeInterval(-seconds)), seconds: seconds, units: units)
+        insert(session)
+        // the last chapter or episode finishes the work before this evening is written down
+        session.isRepeat = units == 0 && item.isRepeat(on: session.date)
+        session.item = item
+        if item.status == .planned || item.status == .onHold { item.move(to: .progress) }
+        saveNow()
+        return session
+    }
+
     func deleteSession(_ session: Session) {
         if let item = session.item { item.progress = max(0, item.progress - session.units) }
         delete(session)
@@ -179,6 +206,7 @@ extension ModelContext {
     func removeFromLibrary(_ media: Media) {
         if let item = libraryItem(for: media) {
             if let slug = item.readingSlug { forgetFiles(of: slug) }
+            if let release = item.releaseId { forgetFiles(ofRelease: release) }
             delete(item)
         }
         saveNow()

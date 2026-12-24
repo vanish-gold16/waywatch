@@ -35,6 +35,9 @@ struct MediaDetailView: View {
             if let item, Reading.isAvailable(for: media.type) {
                 ReadingSection(item: item, isLinking: $isLinking, start: $reading)
             }
+            if let item, Watching.isAvailable(for: media.type) {
+                WatchingSection(item: item, isLinking: $isLinking)
+            }
             if let item {
                 ProgressSection(item: item, isLogging: $isLogging)
             }
@@ -72,7 +75,9 @@ struct MediaDetailView: View {
             if let item { LogSheet(item: item) }
         }
         .sheet(isPresented: $isLinking) {
-            if let item { LinkSheet(item: item) }
+            if let item {
+                if media.type == .anime { ReleaseSheet(item: item) } else { LinkSheet(item: item) }
+            }
         }
         .fullScreenCover(item: $reading) { start in
             if let item, let slug = item.readingSlug { ReaderView(item: item, slug: slug, start: start) }

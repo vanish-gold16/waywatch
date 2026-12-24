@@ -5,9 +5,6 @@
 //  MangaLib: search, chapters and pages. The API has no documentation, so the fields
 //  come from its real answers.
 //
-//  The app is a guest there: it names itself, asks for one thing a second, and stops
-//  for a while as soon as the site says no
-//
 import Foundation
 
 final class MangaLibClient {
@@ -19,9 +16,9 @@ final class MangaLibClient {
     /// MangaLib among the sites that share this API
     private static let siteId = "1"
 
+    private let guest = Guest(name: "waywatch/1.0 (personal reader)")
     private var apiTurn = Turn(every: .seconds(1))
     private var imageTurn = Turn(every: .milliseconds(350))
-    private var pausedUntil = Date.distantPast
     private var imageServer: String?
 
     // MARK: - Titles
@@ -94,7 +91,7 @@ final class MangaLibClient {
         request.setValue("image/*", forHTTPHeaderField: "Accept")
         // the site gives its pictures only to its own pages, `AsyncImage` gets a refusal
         request.setValue(Self.site, forHTTPHeaderField: "Referer")
-        let data = try await send(request)
+        let data = try await guest.send(request)
         guard !data.isEmpty else { throw URLError(.zeroByteResource) }
         return data
     }
@@ -117,30 +114,11 @@ final class MangaLibClient {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(Self.siteId, forHTTPHeaderField: "Site-Id")
         try await Task.sleep(until: apiTurn.take(), clock: .continuous)
-        let data = try await send(request)
+        let data = try await guest.send(request)
 
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return try decoder.decode(Envelope<Answer>.self, from: data).data
-    }
-
-    private func send(_ request: URLRequest) async throws -> Data {
-        guard pausedUntil < .now else { throw ReadingError.paused(until: pausedUntil) }
-        var request = request
-        request.setValue("waywatch/1.0 (personal reader)", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-        switch http.statusCode {
-        case 200:
-            return data
-        case 403, 429:
-            // asking again right away only makes it worse
-            let wait = http.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 120
-            pausedUntil = .now + max(wait, 60)
-            throw ReadingError.paused(until: pausedUntil)
-        default:
-            throw SourceError.badStatus(http.statusCode)
-        }
     }
 
     /// "2027-01-07T17:00:00.000000Z"
@@ -151,29 +129,11 @@ final class MangaLibClient {
 
 enum ReadingError: LocalizedError {
     case noPages
-    case paused(until: Date)
 
     var errorDescription: String? {
         switch self {
         case .noPages: "The site has no pages for this chapter."
-        case .paused(let date):
-            "The site asked to slow down. Try again after \(date.formatted(.dateTime.hour().minute().locale(.interface)))."
         }
-    }
-}
-
-/// Spreads requests out, with the same time between them
-private struct Turn {
-    let every: Duration
-    private var next = ContinuousClock.now
-
-    init(every: Duration) { self.every = every }
-
-    /// The moment to wait for. The place in the queue is taken at once, before the waiting starts
-    mutating func take() -> ContinuousClock.Instant {
-        let turn = max(next, .now)
-        next = turn + every
-        return turn
     }
 }
 

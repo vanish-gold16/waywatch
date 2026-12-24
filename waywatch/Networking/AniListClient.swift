@@ -46,6 +46,15 @@ struct AniListClient: MediaSource {
 
     private static let lengthQuery = "query ($id: Int) { Media(id: $id) { episodes duration chapters nextAiringEpisode { episode } } }"
 
+    /// The number on MyAnimeList, which other sites know too, and the names to look for there.
+    /// The Japanese one goes first: translations differ from site to site
+    func names(of id: Int) async throws -> (malId: Int?, titles: [String]) {
+        let query = "query ($id: Int) { Media(id: $id) { idMal title { romaji english } } }"
+        let answer: NamesAnswer = try await HTTP.load(try request(query, variables: ["id": id]))
+        let work = answer.data.Media
+        return (work.idMal, [work.title.romaji, work.title.english].compactMap(\.self))
+    }
+
     private func request(_ query: String, variables: some Encodable) throws -> URLRequest {
         var request = URLRequest(url: Self.url)
         request.httpMethod = "POST"
@@ -102,6 +111,13 @@ private extension AniListClient {
             let nextAiringEpisode: NextEpisode?
         }
         struct NextEpisode: Decodable { let episode: Int }
+    }
+
+    struct NamesAnswer: Decodable {
+        let data: Content
+
+        struct Content: Decodable { let Media: Work }
+        struct Work: Decodable { let idMal: Int?; let title: Item.Title }
     }
 
     struct Answer: Decodable {

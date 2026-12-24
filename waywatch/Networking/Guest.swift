@@ -1,0 +1,61 @@
+//
+//  Guest.swift
+//  waywatch
+//
+//  Good manners on somebody else's site: the app names itself, leaves some time between
+//  requests, and stops for a while as soon as the site says no
+//
+import Foundation
+
+final class Guest {
+
+    private let name: String
+    private var pausedUntil = Date.distantPast
+
+    init(name: String) { self.name = name }
+
+    func send(_ request: URLRequest) async throws -> Data {
+        guard pausedUntil < .now else { throw GuestError.paused(until: pausedUntil) }
+        var request = request
+        request.setValue(name, forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        switch http.statusCode {
+        case 200:
+            return data
+        case 403, 429:
+            // asking again right away only makes it worse
+            let wait = http.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 120
+            pausedUntil = .now + max(wait, 60)
+            throw GuestError.paused(until: pausedUntil)
+        default:
+            throw SourceError.badStatus(http.statusCode)
+        }
+    }
+}
+
+enum GuestError: LocalizedError {
+    case paused(until: Date)
+
+    var errorDescription: String? {
+        switch self {
+        case .paused(let date):
+            "The site asked to slow down. Try again after \(date.formatted(.dateTime.hour().minute().locale(.interface)))."
+        }
+    }
+}
+
+/// Spreads requests out, with the same time between them
+struct Turn {
+    let every: Duration
+    private var next = ContinuousClock.now
+
+    init(every: Duration) { self.every = every }
+
+    /// The moment to wait for. The place in the queue is taken at once, before the waiting starts
+    mutating func take() -> ContinuousClock.Instant {
+        let turn = max(next, .now)
+        next = turn + every
+        return turn
+    }
+}

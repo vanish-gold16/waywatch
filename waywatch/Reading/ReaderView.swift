@@ -276,7 +276,7 @@ struct ReaderView: View {
         UIApplication.shared.isIdleTimerDisabled = true
         dimming?.cancel()
         dimming = Task {
-            try? await Task.sleep(for: .seconds(ReadingClock.patience))
+            try? await Task.sleep(for: .seconds(ReadingClock.readerPatience))
             if !Task.isCancelled { UIApplication.shared.isIdleTimerDisabled = false }
         }
     }
@@ -294,6 +294,6 @@ struct ReaderView: View {
 
     private func writeDown() {
         writtenSeconds = clock.seconds
-        session = modelContext.saveReading(session, seconds: Int(clock.seconds), units: finishedCount, of: item)
+        session = modelContext.saveSitting(session, seconds: Int(clock.seconds), units: finishedCount, of: item)
     }
 }
