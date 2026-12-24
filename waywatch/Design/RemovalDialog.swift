@@ -77,10 +77,16 @@ private struct FileRemovalDialog: ViewModifier {
         content.confirmationDialog("Delete \(name(of: files))?", isPresented: $isPresented, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { modelContext.deleteFiles(of: item, episode: episode) }
         } message: {
-            Text(files.count == 1
-                ? "This is your own file, and the app can’t download it again. Your progress and journal stay."
-                : "These are your own files, and the app can’t download them again. Your progress and journal stay.")
+            let own = files.count == 1
+                ? "This is your own file, and the app can’t download it again."
+                : "These are your own files, and the app can’t download them again."
+            Text("\(own)\(hasSubtitles ? " The subtitles go too." : "") Your progress and journal stay.")
         }
+    }
+
+    private var hasSubtitles: Bool {
+        guard isPresented, item.type.hasVideos else { return false }
+        return !VideoStore.shared.subtitles(of: episode.map(item.videoPlace) ?? VideoPlace(work: item.media.id)).isEmpty
     }
 
     private func name(of files: [URL]) -> String {

@@ -37,13 +37,22 @@ final class VideoStore {
     }
 
     /// The movie or all the episodes
-    func videos(of work: String) -> [URL] { files(of: work).filter { $0.pathExtension != Self.picture } }
+    func videos(of work: String) -> [URL] {
+        files(of: work).filter { $0.pathExtension != Self.picture && $0.pathExtension != Subtitles.ending }
+    }
 
     /// Without an episode it is the only file there is
-    func file(of place: VideoPlace) -> URL? {
-        videos(of: place.work).first { file in
-            place.episode.map { file.lastPathComponent.hasPrefix($0 + " ") } ?? true
-        }
+    func file(of place: VideoPlace) -> URL? { videos(of: place.work).first { Self.isFile($0, of: place) } }
+
+    /// In every language there is. Without an episode all that the work has
+    func subtitles(of place: VideoPlace) -> [URL] {
+        files(of: place.work)
+            .filter { $0.pathExtension == Subtitles.ending && Self.isFile($0, of: place) }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    private static func isFile(_ file: URL, of place: VideoPlace) -> Bool {
+        place.episode.map { file.lastPathComponent.hasPrefix($0 + " ") } ?? true
     }
 
     /// A moment from the movie, for one that no catalog has a poster of. A screen asks for an address
@@ -53,7 +62,7 @@ final class VideoStore {
     private static let picture = "jpg"
 
     /// The new file is already whole, so the old one can go. An episode gets its number in front of
-    /// the name: "S02E05 Fargo.mp4"
+    /// the name: "S02E05 Fargo.mp4". The subtitles stay, they may be good for the new file too
     func keep(_ file: URL, named name: String, picture: Data?, of place: VideoPlace) throws {
         let folder = Self.folder(of: place.work)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -62,8 +71,8 @@ final class VideoStore {
         values.isExcludedFromBackup = true
         try root.setResourceValues(values)
 
-        deleteFiles(of: place)
-        try FileManager.default.moveItem(at: file, to: folder.appending(path: place.episode.map { Self.name(name, of: $0) } ?? name))
+        delete(videos(of: place.work).filter { Self.isFile($0, of: place) }, of: place)
+        try FileManager.default.moveItem(at: file, to: folder.appending(path: Self.name(name, of: place.episode)))
         if place.episode == nil, let picture {
             if let cover = cover(of: place.work) { try? FileManager.default.removeItem(at: cover) }
             try? picture.write(to: folder.appending(path: UUID().uuidString).appendingPathExtension(Self.picture))
@@ -71,8 +80,23 @@ final class VideoStore {
         version += 1
     }
 
+    /// In place of the one with the same name. The language is in the name of the draft, and goes into this one
+    /// as well: "S02E05 Fargo.ru.vtt"
+    func keep(subtitles draft: URL, named name: String, of place: VideoPlace) throws {
+        // the video may have gone meanwhile
+        guard let video = file(of: place) else { return }
+        let ending = ".\(Subtitles.language(of: draft))"
+        let name = Self.name((name.hasSuffix(ending) ? name : name + ending) + ".\(Subtitles.ending)", of: place.episode)
+        let file = video.deletingLastPathComponent().appending(path: name)
+        try? FileManager.default.removeItem(at: file)
+        try FileManager.default.copyItem(at: draft, to: file)
+        version += 1
+    }
+
     /// The disk takes no more than 255 letters
-    private static func name(_ name: String, of episode: String) -> String { "\(episode) \(name.suffix(240))" }
+    private static func name(_ name: String, of episode: String?) -> String {
+        episode.map { "\($0) \(name.suffix(240))" } ?? String(name.suffix(250))
+    }
 
     /// As the file was called when the user has added it
     nonisolated static func ownName(of file: URL) -> String {
@@ -83,8 +107,10 @@ final class VideoStore {
     func renumber(_ place: VideoPlace, to episode: String) throws {
         guard let file = file(of: place), place.episode != episode else { return }
         Player.shared.closeFile(of: place)
-        let name = Self.name(Self.ownName(of: file), of: episode)
-        try FileManager.default.moveItem(at: file, to: file.deletingLastPathComponent().appending(path: name))
+        for file in [file] + subtitles(of: place) {
+            let name = Self.name(Self.ownName(of: file), of: episode)
+            try FileManager.default.moveItem(at: file, to: file.deletingLastPathComponent().appending(path: name))
+        }
         version += 1
     }
 
@@ -97,9 +123,17 @@ final class VideoStore {
         version += 1
     }
 
-    /// Without an episode all of them go. The picture stays, there may be no other
+    /// Without an episode all of them go, and the subtitles with them. The picture stays, there may be no other
     func deleteFiles(of place: VideoPlace) {
-        let unwanted = place.episode == nil ? videos(of: place.work) : [file(of: place)].compactMap(\.self)
+        delete(videos(of: place.work).filter { Self.isFile($0, of: place) } + subtitles(of: place), of: place)
+    }
+
+    func delete(subtitles file: URL) {
+        try? FileManager.default.removeItem(at: file)
+        version += 1
+    }
+
+    private func delete(_ unwanted: [URL], of place: VideoPlace) {
         guard !unwanted.isEmpty else { return }
         // the player goes first: it writes into the work, which may be about to disappear
         Player.shared.closeFile(of: place)

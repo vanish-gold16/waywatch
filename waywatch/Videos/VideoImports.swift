@@ -32,10 +32,10 @@ final class VideoImports {
     private var failedWork: String?
 
     /// On the same disk as the library, so a finished copy moves there in an instant
-    private static let workshop = FileManager.default.temporaryDirectory.appending(path: "Videos", directoryHint: .isDirectory)
+    nonisolated static let workshop = FileManager.default.temporaryDirectory.appending(path: "Videos", directoryHint: .isDirectory)
 
     private init() {
-        // half of a movie, left when the app was closed in the middle of the work
+        // half of a movie, or a copy with subtitles, left when the app was closed in the middle of the work
         try? FileManager.default.removeItem(at: Self.workshop)
     }
 

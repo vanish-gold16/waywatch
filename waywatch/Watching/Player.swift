@@ -7,6 +7,7 @@
 //
 import AVKit
 import Combine
+import MediaAccessibility
 import SwiftUI
 
 final class Player: NSObject {
@@ -25,6 +26,14 @@ final class Player: NSObject {
     /// Several sound tracks in one file, nil until the usual one is picked
     private var sounds: AVMediaSelectionGroup?
     private var heard: AVMediaSelectionOption?
+    /// Whether the system shows subtitles, nil until the added ones are on
+    private var captions: MACaptionAppearanceDisplayType?
+    private static let hidesSubtitlesKey = "hidesSubtitles"
+    /// The video with the added subtitles in it, for as long as it is on
+    private var copy: URL? {
+        didSet { if let oldValue { try? FileManager.default.removeItem(at: oldValue) } }
+    }
+    private var copying: Task<Void, Never>?
 
     // MARK: - Opening and closing
 
@@ -61,10 +70,14 @@ final class Player: NSObject {
     func close() {
         guard let sitting else { return }
         sitting.pause()
+        if captions != nil { keepSubtitles() }
         if let ticks { player.removeTimeObserver(ticks) }
         ticks = nil
         observers = []
+        stopCopying()
         player.replaceCurrentItem(with: nil)
+        copy = nil
+        captions = nil
         controller?.player = nil
         controller = nil
         self.sitting = nil
@@ -77,17 +90,46 @@ final class Player: NSObject {
     /// The sitting knows what is on and where it begins
     private func play() {
         guard let sitting else { return }
-        let episode = sitting.episode
+        if captions != nil { keepSubtitles() }
         buttons.hasPrevious = sitting.previous != nil
         buttons.hasNext = sitting.next != nil
         buttons.offer = nil
         buttons.failure = nil
+        stopCopying()
 
         guard let url = sitting.video else {
             player.replaceCurrentItem(with: nil)
             buttons.failure = WatchingError.noVideo.localizedDescription
             return
         }
+        let files = sitting.subtitles
+        guard !files.isEmpty else { return start(url) }
+        // the previous episode stays on the screen, without it a picture in picture would close
+        player.pause()
+        copying = Task {
+            let joined = await Result { try await Subtitles.join(files, to: url) }
+            guard !Task.isCancelled else {
+                if let copy = try? joined.get() { try? FileManager.default.removeItem(at: copy) }
+                return
+            }
+            copying = nil
+            switch joined {
+            case .success(let video): start(video, isCopy: true)
+            case .failure(let error):
+                start(url)
+                buttons.failure = error.localizedDescription
+            }
+        }
+    }
+
+    private func stopCopying() {
+        copying?.cancel()
+        copying = nil
+    }
+
+    private func start(_ url: URL, isCopy: Bool = false) {
+        guard let sitting else { return }
+        let episode = sitting.episode
         let video = AVPlayerItem(asset: AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: Guest.usualName]))
         let name = sitting.item.name
         video.externalMetadata = sitting.item.type == .movie ? [Self.metadata(.commonIdentifierTitle, name)] : [
@@ -95,10 +137,12 @@ final class Player: NSObject {
             Self.metadata(.iTunesMetadataTrackSubTitle, name),
         ]
         player.replaceCurrentItem(with: video)
+        copy = isCopy ? url : nil
         if sitting.second > 0 { player.seek(to: CMTime(seconds: sitting.second, preferredTimescale: 600)) }
         player.play()
         sounds = nil
         heard = nil
+        captions = nil
         Task { await pickSound(for: video) }
     }
 
@@ -118,6 +162,19 @@ final class Player: NSObject {
             sitting?.choose(sound: sounds.names[index], language: option.englishName)
         }
         heard = option
+    }
+
+    /// Whoever has added subtitles wants to see them, until Off is picked in the menu. The system remembers
+    /// only the language: with every player it goes back to showing them when the sound is a foreign one
+    private func keepSubtitles() {
+        guard copy != nil else { return }
+        let type = MACaptionAppearanceGetDisplayType(.user), defaults = UserDefaults.standard
+        if type == .automatic {
+            MACaptionAppearanceSetDisplayType(.user, defaults.bool(forKey: Self.hidesSubtitlesKey) ? .forcedOnly : .alwaysOn)
+        } else if let captions, captions != type {
+            defaults.set(type == .forcedOnly, forKey: Self.hidesSubtitlesKey)
+        }
+        captions = type
     }
 
     private static func metadata(_ identifier: AVMetadataIdentifier, _ text: String) -> AVMetadataItem {
@@ -163,10 +220,14 @@ final class Player: NSObject {
     }
 
     private func tick() {
-        guard let sitting else { return }
+        // meanwhile the time is still the one of the previous episode
+        guard let sitting, copying == nil else { return }
         let isPlaying = player.timeControlStatus == .playing
         sitting.tick(at: player.currentTime().seconds, of: player.currentItem?.duration.seconds, isPlaying: isPlaying)
-        if isPlaying { rememberSound() }
+        if isPlaying {
+            rememberSound()
+            keepSubtitles()
+        }
         updateOffer()
     }
 

@@ -39,6 +39,7 @@ struct VideoSection: View {
                 }
                 .fileFailure($failure)
                 .task(id: VideoStore.shared.version) { await measure() }
+            if item.videoURL != nil { SubtitlesRow(item: item) }
             if imports.failure(of: work) != nil { DownloadFailure(queue: imports.queue) }
             // a file on its way would come to a movie that isn't there any more
             if item.media.isOwnMovie, item.videoURL != nil, imports.jobs(of: work).isEmpty {
@@ -140,5 +141,48 @@ struct VideoSection: View {
               !Task.isCancelled, needsMeasuring, item.unitMinutes != facts.minutes else { return }
         item.unitMinutes = facts.minutes
         modelContext.saveNow()
+    }
+}
+
+private struct SubtitlesRow: View {
+
+    let item: LibraryItem
+
+    @State private var isPicking = false
+    @State private var unwanted: URL?
+
+    var body: some View {
+        let files = item.subtitles(of: .movie)
+        Group {
+            if files.isEmpty {
+                Button("Add Subtitles", systemImage: "captions.bubble") { isPicking = true }
+            } else {
+                Menu {
+                    SubtitlesMenu(files: files, isPicking: $isPicking, unwanted: $unwanted)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: Waywatch.Space.x1) {
+                            Text("Subtitles")
+                            Text(languages(of: files))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "ellipsis")
+                            .foregroundStyle(.secondary)
+                    }
+                    .contentShape(.rect)
+                }
+                .foregroundStyle(.primary)
+            }
+        }
+        .addsSubtitles(isPicking: $isPicking) { _ in item.videoPlace(of: .movie) }
+        .subtitlesRemovalDialog(for: $unwanted)
+    }
+
+    /// "English, Russian"
+    private func languages(of files: [URL]) -> String {
+        files.map { Subtitles.languageName(of: Subtitles.language(of: $0)) }
+            .formatted(.list(type: .and, width: .narrow).locale(.interface))
     }
 }

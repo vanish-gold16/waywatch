@@ -16,6 +16,7 @@ struct EpisodeFilesView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var isPicking = false
+    @State private var isPickingSubtitles = false
     @State private var isMoving = false
     @State private var isDeletingAll = false
     @State private var misnumbered: Episode?
@@ -50,6 +51,11 @@ struct EpisodeFilesView: View {
                 if let next = item.nextEpisode(in: episodes)?.episode { proxy.scrollTo(next.id, anchor: .center) }
             }
         }
+        .addsSubtitles(isPicking: $isPickingSubtitles) { file in
+            Subtitles.episode(for: file.lastPathComponent, among: episodes.compactMap { episode in
+                item.video(of: episode).map { (episode, VideoStore.ownName(of: $0)) }
+            }).map(item.videoPlace)
+        }
         .overlay {
             if episodes.isEmpty, waiting.isEmpty {
                 ContentUnavailableView {
@@ -67,6 +73,7 @@ struct EpisodeFilesView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu("More", systemImage: "ellipsis") {
+                    Button("Add Subtitles…", systemImage: "captions.bubble") { isPickingSubtitles = true }
                     // a file on its way would come to the old one
                     Button("Move to Another \(item.type.title)…", systemImage: "arrow.right.doc.on.clipboard") { isMoving = true }
                         .disabled(!waiting.isEmpty)
@@ -143,19 +150,24 @@ private struct EpisodeFileRow: View {
     @Environment(\.modelContext) private var modelContext
 
     @State private var isDeleting = false
+    @State private var isPicking = false
+    @State private var unwanted: URL?
 
     var body: some View {
-        let file = item.video(of: episode)
+        let file = item.video(of: episode), subtitles = item.subtitles(of: episode)
         Button {
             modelContext.playFile(episode, at: item.place(in: episode), in: episodes, of: item)
         } label: {
             EpisodeRow(episode: episode, episodes: episodes, item: item, title: episode.titleInSeason,
-                       about: file.map(VideoStore.ownName) ?? "")
+                       about: file.map(VideoStore.ownName) ?? "", hasSubtitles: !subtitles.isEmpty)
         }
         .buttonStyle(.plain)
         .contextMenu {
             EpisodeMarks(episode: episode, episodes: episodes, item: item)
             Button("Change Number…", systemImage: "number") { onRenumber() }
+            Menu("Subtitles", systemImage: "captions.bubble") {
+                SubtitlesMenu(files: subtitles, isPicking: $isPicking, unwanted: $unwanted)
+            }
             if let file { ShareLink(item: file) }
             Button("Delete", systemImage: "trash", role: .destructive) { isDeleting = true }
         }
@@ -165,5 +177,7 @@ private struct EpisodeFileRow: View {
                 .tint(.red)
         }
         .fileRemovalDialog(for: item, episode: episode, isPresented: $isDeleting)
+        .addsSubtitles(isPicking: $isPicking) { _ in item.videoPlace(of: episode) }
+        .subtitlesRemovalDialog(for: $unwanted)
     }
 }

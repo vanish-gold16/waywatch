@@ -53,6 +53,9 @@ final class Sitting {
         return FileManager.default.fileExists(atPath: file.path) ? file : episode.stream(for: .current)
     }
 
+    /// From files of their own, next to the user's own video
+    var subtitles: [URL] { release == nil ? item.subtitles(of: episode) : [] }
+
     // MARK: - Episodes
 
     var next: Episode? { episodes.firstIndex(of: episode).flatMap { episodes.dropFirst($0 + 1).first } }

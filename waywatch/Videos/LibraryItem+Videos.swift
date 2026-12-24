@@ -61,6 +61,9 @@ extension LibraryItem {
 
     func video(of episode: Episode) -> URL? { VideoStore.shared.file(of: videoPlace(of: episode)) }
 
+    /// Files of the user's own too, next to the video
+    func subtitles(of episode: Episode) -> [URL] { VideoStore.shared.subtitles(of: videoPlace(of: episode)) }
+
     func videoPlace(of episode: Episode) -> VideoPlace {
         VideoPlace(work: media.id, episode: type == .movie ? nil : episode.id)
     }

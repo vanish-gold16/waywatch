@@ -17,6 +17,7 @@ struct EpisodeRow: View {
     let title: String
     /// "24m · Filler"
     let about: String
+    var hasSubtitles = false
 
     var body: some View {
         let isWatched = item.isWatched(episode, in: episodes)
@@ -37,6 +38,11 @@ struct EpisodeRow: View {
                 }
             }
             Spacer()
+            if hasSubtitles {
+                Image(systemName: "captions.bubble")
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Subtitles")
+            }
             // specials are never counted, so nobody knows about them
             if isWatched, episode.season != 0 {
                 Image(systemName: "checkmark")
