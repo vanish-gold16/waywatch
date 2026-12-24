@@ -19,9 +19,19 @@ struct FantLabClient {
     /// are asked for one after another
     private static var opened: [Int: Work] = [:]
 
+    /// The site keeps every story, article and series as a work of its own. "Записки охотника" is a cycle
+    /// there, "Каштанка" a story, and both are sold as books, unlike "Гарри Поттер", the whole series.
+    /// So when the best known work of this very name isn't a book by its kind, the list of editions decides
     func search(_ query: String) async throws -> [Media] {
-        let query = ["q": query, "page": "1", "onlymatches": "1"]
-        return try await Self.media(from: load("search-works", query: query))
+        let answer = try await load("search-works", query: ["q": query, "page": "1", "onlymatches": "1"])
+        let found = try await Self.decode([Found].self, from: answer)
+        var books = found.filter(\.isBook).map(Self.media)
+        let namesakes = found.filter { $0.title.words == query.words }
+        if let known = namesakes.max(by: { $0.markcount < $1.markcount }), !known.isBook, known.markcount >= 10,
+           let work = try? await work(known.work_id), work.isPrinted {
+            try await books.insert(details(of: Self.media(of: known), id: known.work_id), at: 0)
+        }
+        return books
     }
 
     /// The middle one of all the editions under this very title: the others are collections
@@ -56,21 +66,20 @@ struct FantLabClient {
         try JSONDecoder().decode(type, from: data)
     }
 
-    private static func media(from data: Data) async throws -> [Media] {
-        try await decode([Found].self, from: data).filter(\.isBook).map { book in
-            Media(
-                sourceId: BookOrigin.fantLab(book.work_id).sourceId,
-                type: .book,
-                name: book.rusname.nonEmpty ?? book.name,
-                creator: book.all_autor_rusname.nonEmpty ?? book.all_autor_name.nonEmpty,
-                poster: (book.pic_edition_id_auto.nonZero ?? book.pic_edition_id.nonZero).map(cover),
-                year: book.year.nonZero,
-                rating: book.rating
-            )
-        }
+    private static func media(of book: Found) -> Media {
+        Media(
+            sourceId: BookOrigin.fantLab(book.work_id).sourceId,
+            type: .book,
+            name: book.title,
+            creator: book.all_autor_rusname.nonEmpty ?? book.all_autor_name.nonEmpty,
+            poster: (book.pic_edition_id_auto.nonZero ?? book.pic_edition_id.nonZero).map(cover),
+            // the "Iliad" is from the year 4294966546: that is how the site writes 750 BC
+            year: (1...9999).contains(book.year) ? book.year : nil,
+            rating: book.rating
+        )
     }
 
-    private static func cover(of edition: Int) -> URL { URL(string: "https://fantlab.ru/images/editions/big/\(edition)")! }
+    private nonisolated static func cover(of edition: Int) -> URL { URL(string: "https://fantlab.ru/images/editions/big/\(edition)")! }
 }
 
 // MARK: - Answers
@@ -96,8 +105,10 @@ private extension FantLabClient {
         let pic_edition_id: Int
         let pic_edition_id_auto: Int
 
-        /// The site keeps every story, article and review as a work of its own. Studies of a novel carry its
-        /// name too, and among what has no kind are mostly reviews: there a book is what many have read
+        var title: String { rusname.nonEmpty ?? name }
+
+        /// By its kind. Studies of a novel carry its name too, and among what has no kind are mostly
+        /// reviews: there a book is what many have read
         var isBook: Bool {
             switch name_eng {
             case "novel", "epic", "story", "piece", "popular", "documental", "biography", "collection": true
@@ -139,6 +150,9 @@ private extension FantLabClient {
             let title = (work_name ?? "").words
             return (editions_blocks ?? [:]).values.first { $0.name == "paper" }?.list?.filter { ($0.name ?? "").words == title } ?? []
         }
+
+        /// Once isn't enough: that can be a series in one volume
+        var isPrinted: Bool { own.count > 1 }
 
         var pages: Int? {
             let pages = own.compactMap { $0.pages?.nonZero }.sorted()
