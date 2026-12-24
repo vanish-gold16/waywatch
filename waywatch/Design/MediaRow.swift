@@ -24,7 +24,7 @@ struct MediaRow: View {
     }
 }
 
-/// "Movie · 2021 · ★ 7.8", "Album · Radiohead · 1997" or "Comic · 2012 · Image"
+/// "Movie · 2021 · ★ 7.8", "Album · Radiohead · 1997" or "Book · 1956 · Albert Camus · ★ 7.4"
 struct MediaMeta: View {
 
     let media: Media
@@ -48,8 +48,9 @@ struct MediaMeta: View {
 
     private var facts: [String] {
         let year = media.year.map(String.init)
-        // runs of one comic have the same name and differ by the year, so it must not be cut off
-        let order = media.type == .comic ? [year, media.creator] : [media.creator, year]
+        // Runs of one comic have the same name and differ by the year, so it must not be cut off,
+        // and an author's name is long enough to push it out
+        let order = media.type == .comic || media.type == .book ? [year, media.creator] : [media.creator, year]
         return [media.type.title] + order.compactMap(\.self)
     }
 }

@@ -25,9 +25,10 @@ struct LibraryView: View {
 
     /// Bytes on the phone
     @State private var downloaded = 0
+    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Waywatch.Space.x6) {
                     widgets
@@ -47,7 +48,9 @@ struct LibraryView: View {
                 if items.isEmpty { emptyState }
             }
             .navigationTitle("Library")
-            .navigationDestination(for: Media.self) { MediaDetailView(media: $0) }
+            .addsBooks(to: $path)
+            // a new book can take the place of the work that is open, and must not get its open sheets
+            .navigationDestination(for: Media.self) { MediaDetailView(media: $0).id($0.id) }
             .navigationDestination(for: LibraryDestination.self) { destination in
                 switch destination {
                 case .stats: StatsView()
@@ -64,7 +67,7 @@ struct LibraryView: View {
     private var emptyState: some View {
         ContentUnavailableView(
             "Your library is empty", systemImage: "books.vertical",
-            description: Text("Find something in Search or on Home and add it.")
+            description: Text("Find something in Search or on Home and add it, or bring a book of your own.")
         )
         .background(Color(.systemGroupedBackground))
     }

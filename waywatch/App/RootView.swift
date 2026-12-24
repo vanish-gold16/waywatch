@@ -25,6 +25,12 @@ struct RootView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        // a book sent from another app
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            selectedTab = .library
+            BookDesk.shared.bring(url)
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:

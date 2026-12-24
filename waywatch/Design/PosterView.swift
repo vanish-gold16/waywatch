@@ -15,12 +15,12 @@ struct PosterView: View {
     var body: some View {
         Color(.secondarySystemFill)
             .overlay {
-                AsyncImage(url: media.poster) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    Image(systemName: media.type.icon)
-                        .font(.system(size: height * 0.2))
-                        .foregroundStyle(.tertiary)
+                Group {
+                    if media.type == .book {
+                        BookCover(url: media.poster) { placeholder }
+                    } else {
+                        AsyncImage(url: media.poster) { $0.resizable().scaledToFill() } placeholder: { placeholder }
+                    }
                 }
                 // a wide picture is cut to the frame only for the eye: without this,
                 // its hidden part would catch taps meant for the next cover
@@ -29,6 +29,12 @@ struct PosterView: View {
             .frame(width: height * media.type.posterAspect, height: height)
             .clipShape(.rect(cornerRadius: cornerRadius))
             .accessibilityHidden(true)
+    }
+
+    private var placeholder: some View {
+        Image(systemName: media.type.icon)
+            .font(.system(size: height * 0.2))
+            .foregroundStyle(.tertiary)
     }
 }
 

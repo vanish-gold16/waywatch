@@ -2,7 +2,7 @@
 //  LogSheet.swift
 //  waywatch
 //
-//  Writes a sitting down by hand: when, how long, how many episodes or chapters
+//  Writes a sitting down by hand: when, how long, how many episodes, chapters or pages
 //
 import SwiftData
 import SwiftUI
@@ -18,10 +18,11 @@ struct LogSheet: View {
     @State private var minutes: Int
     @State private var units: Int
     @State private var isFinished = false
+    @FocusState private var isEditingUnits: Bool
 
     init(item: LibraryItem) {
         self.item = item
-        _units = State(initialValue: item.type.unit == nil ? 0 : 1)
+        _units = State(initialValue: item.type.unit == nil || item.type == .book ? 0 : 1)
         _minutes = State(initialValue: item.unitMinutes ?? 30)
     }
 
@@ -36,7 +37,9 @@ struct LogSheet: View {
                     .frame(height: 130)
                 }
                 Section {
-                    if let unit = item.type.unit {
+                    if item.type == .book {
+                        pagesRow
+                    } else if let unit = item.type.unit {
                         Stepper(value: $units, in: 0...500) {
                             LabeledContent("\(unit.capitalized)s", value: units, format: .number)
                         }
@@ -69,6 +72,29 @@ struct LogSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// An evening is dozens of pages, too many to step through
+    private var pagesRow: some View {
+        LabeledContent("Pages") {
+            TextField("0", text: pages)
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .focused($isEditingUnits)
+                .foregroundStyle(.tint)
+                .toolbar {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("Done") { isEditingUnits = false }
+                    }
+                }
+        }
+    }
+
+    /// Follows every key: a number is handed over only when the field is left, and the check mark doesn't
+    /// wait for that. Nothing instead of a zero, which would stay next to what is typed
+    private var pages: Binding<String> {
+        Binding { units == 0 ? "" : String(units) } set: { units = min(Int($0.filter(\.isNumber)) ?? 0, 9_999) }
     }
 
     private func wheel(_ title: String, values: Range<Int>, selection: Binding<Int>,

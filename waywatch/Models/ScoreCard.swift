@@ -132,6 +132,16 @@ extension MediaType {
                 ],
                 impression: .init(title: "Impact", hint: "Pages you go back to look at again")
             )
+        case .book:
+            ScoreCard(
+                craft: [
+                    .init(title: "Story & Ideas", hint: "Plot or argument, what it is about"),
+                    .init(title: "Characters", hint: "Do you believe these people, real or made up"),
+                    .init(title: "Language", hint: "Voice, style, dialogue"),
+                    .init(title: "Structure", hint: "Pacing, how the parts fit together"),
+                ],
+                impression: .init(title: "Immersion", hint: "Do you forget that you are reading")
+            )
         }
     }
 }
