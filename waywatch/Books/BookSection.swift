@@ -2,7 +2,8 @@
 //  BookSection.swift
 //  waywatch
 //
-//  The user's own file on the detail screen. Needs no site, so nothing switches it off
+//  The user's own file on the detail screen and the way into the reader. Needs no site, so nothing
+//  switches it off
 //
 import SwiftData
 import SwiftUI
@@ -10,6 +11,7 @@ import SwiftUI
 struct BookSection: View {
 
     let item: LibraryItem
+    @Binding var isReading: Bool
 
     @Environment(\.modelContext) private var modelContext
 
@@ -19,7 +21,11 @@ struct BookSection: View {
     @State private var failure: String?
 
     var body: some View {
-        Section("File") {
+        Section("Read") {
+            if item.bookURL != nil {
+                Button(readTitle, systemImage: "book") { isReading = true }
+                    .disabled(isBusy)
+            }
             row
                 .disabled(isBusy)
                 .fileImporter(isPresented: $isPicking, allowedContentTypes: BookDraft.types) { result in
@@ -30,6 +36,12 @@ struct BookSection: View {
                 }
                 .bookFailure($failure)
         }
+    }
+
+    private var readTitle: String {
+        guard item.openPosition > 0 else { return item.status == .completed ? "Read Again" : "Read" }
+        guard let count = item.unitCount else { return "Continue" }
+        return "Continue from Page \(BookProgress(pageCount: count, reached: 0, place: item.openPosition).page + 1)"
     }
 
     @ViewBuilder

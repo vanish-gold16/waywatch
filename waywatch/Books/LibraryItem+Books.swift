@@ -45,6 +45,24 @@ extension ModelContext {
         saveNow()
     }
 
+    /// What the reader has seen so far. A book opened by mistake leaves nothing but the bookmark
+    func saveReading(_ progress: BookProgress, at bookmark: String?, seconds: Int, isRepeat: Bool, session: Session?, of item: LibraryItem) -> Session? {
+        item.bookPlace = bookmark
+        item.openPosition = progress.visible.lowerBound
+        defer { saveNow() }
+        guard seconds >= 20 || session != nil || progress.isFinished else { return session }
+        if item.unitCount == nil { item.unitCount = progress.pageCount.nonZero }
+        if !isRepeat {
+            item.progress = progress.reached
+            if progress.gained > 0, item.status == .dropped { item.move(to: .progress) }
+        }
+        if progress.isFinished {
+            if item.status != .completed { item.move(to: .completed) }
+            item.moveBookmark()
+        }
+        return saveSitting(session, seconds: seconds, units: isRepeat ? 0 : progress.gained, of: item)
+    }
+
     /// A book that is known only from its file
     func addBook(_ draft: BookDraft, title: String, author: String?) throws -> LibraryItem {
         let media = Media(sourceId: BookOrigin.file.sourceId, type: .book, name: title, creator: author, overview: draft.overview)
