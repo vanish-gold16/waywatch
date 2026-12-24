@@ -54,7 +54,8 @@ extension LibraryItem {
         let isKnown = switch type {
         case .game: true
         case .manga, .comic, .book: unitCount != nil
-        case .movie: unitMinutes != nil || media.isOwnMovie
+        // the length of the user's file only stands in until the catalog has been asked
+        case .movie: media.isOwnMovie || unitMinutes != nil && lengthCheckedAt != nil
         case .album: unitMinutes != nil
         case .show: unitMinutes != nil && unitCount != nil && releasedCount == nil && !seasonCounts.isEmpty
         case .anime: unitMinutes != nil && unitCount != nil && releasedCount == nil

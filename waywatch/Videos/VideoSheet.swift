@@ -132,7 +132,8 @@ struct VideoSheet: View {
                 }
             }
             if found.isEmpty {
-                Text("Nothing found for “\(query)”. Try another title, or only a part of it.")
+                // the work that has the files now is left out
+                Text("Nothing \(item?.media.isOwnMovie == false ? "else " : "")found for “\(query)”. Try another title, or only a part of it.")
                     .foregroundStyle(.secondary)
             }
         } else {

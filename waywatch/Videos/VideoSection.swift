@@ -132,7 +132,7 @@ struct VideoSection: View {
         }
     }
 
-    /// The catalog doesn't know every length. A movie of the user's own is as long as the file it has now
+    /// Until the catalog answers, or when it doesn't know. A movie of the user's own is as long as the file it has now
     private var needsMeasuring: Bool { item.unitMinutes == nil || item.media.isOwnMovie }
 
     private func measure() async {
