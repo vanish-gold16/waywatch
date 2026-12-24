@@ -26,7 +26,13 @@ struct ProgressSection: View {
             // on the section itself it would work once for every row, and so would the toolbar below
             Button("Log Time", systemImage: "clock.badge.checkmark") { isLogging = true }
                 .sensoryFeedback(.success, trigger: item.sessions?.count)
-            if !(item.sessions ?? []).isEmpty {
+            if item.type.unit != nil, item.status != .planned {
+                DateRow(title: "Started", date: dates(\.startedAt), range: .distantPast ... (item.finishedAt ?? .now))
+            }
+            if item.status == .completed {
+                DateRow(title: "Finished", date: dates(\.finishedAt), range: Calendar.current.startOfDay(for: item.startedAt ?? .distantPast) ... .now)
+            }
+            if item.hasSessions || item.secondsSpent > 0 {
                 NavigationLink {
                     SessionsView(item: item)
                 } label: {
@@ -65,6 +71,13 @@ struct ProgressSection: View {
 
     private var progress: Binding<Int> {
         Binding { item.progress } set: { modelContext.setProgress($0, of: item) }
+    }
+
+    private func dates(_ path: ReferenceWritableKeyPath<LibraryItem, Date?>) -> Binding<Date?> {
+        Binding { item[keyPath: path] } set: { date in
+            item[keyPath: path] = date
+            modelContext.saveNow()
+        }
     }
 
     // MARK: - One tap instead of the sheet

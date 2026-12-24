@@ -15,6 +15,19 @@ struct SessionsView: View {
 
     var body: some View {
         List {
+            if !item.unlogged.isEmpty {
+                Section {
+                    LabeledContent {
+                        Text(item.unlogged.reduce(0) { $0 + $1.seconds }.timeSpent)
+                    } label: {
+                        Text(item.status == .completed ? "Marked as completed" : "Marked by hand")
+                        let units = item.unlogged.reduce(0) { $0 + $1.units }
+                        if let unit = item.type.unit { Text(units == 1 ? "1 \(unit)" : "\(units) \(unit)s") }
+                    }
+                } footer: {
+                    Text("Counted from the length of the work. Logged time below takes its place.")
+                }
+            }
             ForEach(sessions) { session in
                 LabeledContent {
                     Text(session.seconds.timeSpent)
@@ -32,7 +45,7 @@ struct SessionsView: View {
         }
         .monospacedDigit()
         .overlay {
-            if sessions.isEmpty { ContentUnavailableView("No time logged", systemImage: "clock") }
+            if sessions.isEmpty, item.unlogged.isEmpty { ContentUnavailableView("No time logged", systemImage: "clock") }
         }
         .navigationTitle("Time Spent")
         .navigationBarTitleDisplayMode(.inline)

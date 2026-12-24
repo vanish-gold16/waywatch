@@ -9,14 +9,14 @@ import SwiftUI
 
 struct StatsView: View {
 
-    @Query private var sessions: [Session]
+    @Environment(\.modelContext) private var modelContext
     @Query private var items: [LibraryItem]
 
     @State private var period: Journal.Period = .week
 
     var body: some View {
         NavigationStack {
-            let journal = Journal(entries: sessions.compactMap(\.entry))
+            let journal = Journal(items: items)
             let interval = journal.interval(of: period)
 
             List {
@@ -36,6 +36,18 @@ struct StatsView: View {
                     LabeledContent("Active Days", value: journal.activeDays(in: interval), format: .number)
                     LabeledContent("Works Finished", value: finishedCount(in: interval), format: .number)
                 }
+                let undated = items.filter { $0.status == .completed && $0.finishedAt == nil }
+                if !undated.isEmpty {
+                    Section {
+                        NavigationLink {
+                            UndatedView()
+                        } label: {
+                            LabeledContent("Finished Without a Date", value: undated.count, format: .number)
+                        }
+                    } footer: {
+                        Text("They count only under All.")
+                    }
+                }
                 let works = topWorks(of: journal, in: interval)
                 if !works.isEmpty {
                     Section("Most Time") {
@@ -54,8 +66,9 @@ struct StatsView: View {
             }
             .monospacedDigit()
             .overlay {
-                if sessions.isEmpty { emptyState }
+                if journal.entries.isEmpty { emptyState }
             }
+            .onChange(of: items.count { $0.needsLength }, initial: true) { LengthLoader.fill(modelContext) }
             .navigationTitle("Stats")
             .navigationDestination(for: Media.self) { MediaDetailView(media: $0) }
             .safeAreaBar(edge: .top) {
@@ -71,15 +84,16 @@ struct StatsView: View {
 
     private var emptyState: some View {
         ContentUnavailableView(
-            "No time logged yet", systemImage: "chart.bar.xaxis",
-            description: Text("Open something from your library and log an episode, a chapter or an evening.")
+            "Nothing to count yet", systemImage: "chart.bar.xaxis",
+            description: Text("Mark something as completed, or log an episode, a chapter or an evening.")
         )
         .background(Color(.systemGroupedBackground))
     }
 
     private func typeRow(_ type: MediaType, seconds: Int, units: Int) -> some View {
         LabeledContent {
-            Text(seconds.timeSpent)
+            // chapters marked as read have no length
+            if seconds > 0 { Text(seconds.timeSpent) }
         } label: {
             HStack(spacing: Waywatch.Space.x3) {
                 Circle()
@@ -103,26 +117,21 @@ struct StatsView: View {
 
     private func topWorks(of journal: Journal, in interval: DateInterval?) -> [(item: LibraryItem, seconds: Int)] {
         let saved = items.byMediaId
-        return journal.works(in: interval).prefix(Self.topCount).compactMap { work in
+        return journal.works(in: interval).filter { $0.seconds > 0 }.prefix(Self.topCount).compactMap { work in
             saved[work.workId].map { ($0, work.seconds) }
         }
     }
 
     private func finishedCount(in interval: DateInterval?) -> Int {
         items.count { item in
-            guard let finishedAt = item.finishedAt else { return false }
+            guard item.status == .completed else { return false }
             guard let interval else { return true }
+            guard let finishedAt = item.finishedAt else { return false }
             return finishedAt >= interval.start && finishedAt < interval.end
         }
     }
 
     private static func days(_ count: Int) -> String { count == 1 ? "1 day" : "\(count) days" }
-}
-
-private extension Session {
-    var entry: Journal.Entry? {
-        item.map { Journal.Entry(date: date, seconds: seconds, units: units, type: $0.type, workId: $0.media.id) }
-    }
 }
 
 #Preview {

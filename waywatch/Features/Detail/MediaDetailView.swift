@@ -66,7 +66,7 @@ struct MediaDetailView: View {
         }
         .task(id: item?.persistentModelID) { await loadLength() }
         .sheet(isPresented: $isRating) {
-            RatingSheet(media: media, marks: item?.marks ?? [])
+            RatingSheet(media: media, marks: item?.marks ?? [], finishes: item == nil || item?.status == .planned)
         }
         .sheet(isPresented: $isLogging) {
             if let item { LogSheet(item: item) }
@@ -81,7 +81,7 @@ struct MediaDetailView: View {
 
     /// Search results come without the length, so it is asked for once the work is in the library
     private func loadLength() async {
-        guard let item, item.unitMinutes == nil || (item.type.unit != nil && item.unitCount == nil) else { return }
+        guard let item, item.needsLength else { return }
         // nobody waits for it, and the next opening tries again
         guard let length = try? await Catalog.length(of: media), !Task.isCancelled else { return }
         modelContext.setLength(length, of: item)
@@ -157,9 +157,6 @@ struct MediaDetailView: View {
             }
             if let addedAt = item?.addedAt {
                 LabeledContent("Added", value: addedAt.formatted(.dateTime.day().month().year().locale(.interface)))
-            }
-            if let finishedAt = item?.finishedAt {
-                LabeledContent("Finished", value: finishedAt.formatted(.dateTime.day().month().year().locale(.interface)))
             }
             Link(destination: media.sourceURL) {
                 Label("Open in \(media.type.sourceName)", systemImage: "arrow.up.right")

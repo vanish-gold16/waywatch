@@ -27,9 +27,11 @@ struct TMDBClient: MediaSource {
     func length(of media: Media) async throws -> MediaLength {
         let work: Work = try await HTTP.load(request("\(path(for: media.type))/\(media.sourceId)"))
         guard media.type == .show else { return MediaLength(minutes: work.runtime?.nonZero) }
+        let isOver = work.status == "Ended" || work.status == "Canceled"
         return MediaLength(
             // while a show is running the number only covers what is out
-            units: work.status == "Ended" || work.status == "Canceled" ? work.numberOfEpisodes?.nonZero : nil,
+            units: isOver ? work.numberOfEpisodes?.nonZero : nil,
+            released: isOver ? nil : work.numberOfEpisodes?.nonZero,
             minutes: await episodeMinutes(of: work, id: media.sourceId)
         )
     }

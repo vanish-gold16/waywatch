@@ -15,7 +15,7 @@ extension View {
 
 extension LibraryItem {
     /// Whether something goes away that can't be brought back by adding the work again
-    var asksBeforeRemoval: Bool { sessions?.isEmpty == false || readingSlug != nil }
+    var asksBeforeRemoval: Bool { hasSessions || readingSlug != nil }
 }
 
 private struct RemovalDialog: ViewModifier {
@@ -31,12 +31,9 @@ private struct RemovalDialog: ViewModifier {
         ) { item in
             Button("Remove", role: .destructive) { modelContext.removeFromLibrary(item.media) }
         } message: { item in
-            let time = "\(item.secondsSpent.timeSpent) of logged time"
-            if item.readingSlug == nil {
-                Text("\(time) will be removed too.")
-            } else {
-                Text("\(time) and the downloaded chapters will be removed too.")
-            }
+            let time = item.hasSessions ? "\(item.logged.reduce(0) { $0 + $1.seconds }.timeSpent) of logged time" : nil
+            let files = item.readingSlug == nil ? nil : "the downloads"
+            Text("Along with \([time, files].compactMap(\.self).joined(separator: " and ")).")
         }
     }
 }

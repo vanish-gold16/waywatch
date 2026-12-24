@@ -26,7 +26,9 @@ class LibraryItem {
 
     var addedAt: Date = Date.now
     var status: LibraryStatus = LibraryStatus.planned
-    /// nil also for works completed before the app started to remember it
+    /// The days between these two are what the statistics are counted by. nil when nobody
+    /// remembers, or for works that got here before the app started to ask
+    var startedAt: Date? = nil
     var finishedAt: Date? = nil
 
     /// The user's marks in the order of `ScoreCard.criteria`; empty until rated
@@ -36,8 +38,12 @@ class LibraryItem {
     var progress: Int = 0
     /// Episodes or chapters in the whole work; nil while it is unknown or still coming out
     var unitCount: Int? = nil
+    /// The same while the work is still coming out: how many there are so far
+    var releasedCount: Int? = nil
     /// Length of one episode, or of the whole movie or album
     var unitMinutes: Int? = nil
+    /// When the source was last asked about the length
+    var lengthCheckedAt: Date? = nil
 
     /// The same work on the site it is read from, see `Reading`
     var readingSlug: String? = nil
@@ -70,16 +76,16 @@ class LibraryItem {
     /// The user's score out of 100
     var score: Double? { ScoreCard.total(of: marks) }
 
-    var secondsSpent: Int { (sessions ?? []).reduce(0) { $0 + $1.seconds } }
-
-    /// Keeps the date of finishing and the progress in step with the status
+    /// Keeps the dates and the progress in step with the status
     func move(to newStatus: LibraryStatus, on date: Date = .now) {
         if newStatus == .completed {
             if status != .completed { finishedAt = date }
-            if let unitCount { progress = max(progress, unitCount) }
+            if let count = unitCount ?? (status == .completed ? nil : releasedCount) { progress = max(progress, count) }
         } else {
             finishedAt = nil
         }
+        if newStatus == .progress, startedAt == nil { startedAt = date }
+        if newStatus == .planned { startedAt = nil }
         status = newStatus
     }
 }
@@ -106,6 +112,15 @@ extension ModelContext {
         saveNow()
     }
 
+    /// A finished work with the day it was finished on, nil when nobody remembers
+    func complete(_ media: Media, on date: Date?) {
+        setStatus(.completed, of: media)
+        guard let item = libraryItem(for: media) else { return }
+        item.finishedAt = date
+        if let date, let startedAt = item.startedAt, startedAt > date { item.startedAt = nil }
+        saveNow()
+    }
+
     /// A score means the work is finished, unless the user has said otherwise
     func setMarks(_ marks: [Int], of media: Media) {
         if let item = libraryItem(for: media) {
@@ -123,6 +138,7 @@ extension ModelContext {
     /// Writes a sitting down. A plan becomes a started work, and the last episode finishes it
     func log(_ session: Session, for item: LibraryItem, finishes: Bool = false) {
         insert(session)
+        session.isRepeat = item.isRepeat(on: session.date)
         session.item = item
         item.progress += session.units
         if let unitCount = item.unitCount { item.progress = min(item.progress, unitCount) }
@@ -131,8 +147,10 @@ extension ModelContext {
         if finishes || isLastUnit {
             item.move(to: .completed, on: session.date)
         } else if item.status == .planned || item.status == .onHold {
-            item.move(to: .progress)
+            item.move(to: .progress, on: session.date)
         }
+        // an evening from the past can turn out to be the first one
+        if let startedAt = item.startedAt { item.startedAt = min(startedAt, session.date) }
         saveNow()
     }
 
@@ -151,6 +169,10 @@ extension ModelContext {
         // a source that doesn't know the length must not erase what is already known
         item.unitCount = length.units ?? item.unitCount
         item.unitMinutes = length.minutes ?? item.unitMinutes
+        item.releasedCount = length.released ?? item.releasedCount
+        item.lengthCheckedAt = .now
+        // finished before the length was known
+        if item.status == .completed, item.progress == 0 { item.progress = item.unitCount ?? item.releasedCount ?? 0 }
         saveNow()
     }
 

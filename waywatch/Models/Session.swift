@@ -15,6 +15,8 @@ class Session {
     var seconds: Int = 0
     /// Episodes or chapters finished in this sitting
     var units: Int = 0
+    /// Another round of a work that was already finished, see `LibraryItem.isRepeat(on:)`
+    var isRepeat: Bool = false
     var item: LibraryItem? = nil
 
     init(date: Date = .now, seconds: Int, units: Int = 0) {

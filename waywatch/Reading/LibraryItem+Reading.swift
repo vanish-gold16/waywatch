@@ -59,6 +59,8 @@ extension ModelContext {
         }
         let session = Session(date: .now.addingTimeInterval(TimeInterval(-seconds)), seconds: seconds, units: units)
         insert(session)
+        // the last chapter finishes the work before this evening is written down
+        session.isRepeat = units == 0 && item.isRepeat(on: session.date)
         session.item = item
         if item.status == .planned || item.status == .onHold { item.move(to: .progress) }
         saveNow()

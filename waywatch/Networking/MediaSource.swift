@@ -21,8 +21,10 @@ protocol MediaSource {
 
 /// How long a work is, as far as its source knows
 struct MediaLength {
-    /// Episodes or chapters
+    /// Episodes or chapters in the finished work
     var units: Int? = nil
+    /// The same while it is still coming out: how many there are so far
+    var released: Int? = nil
     /// Length of one episode, or of the whole movie or album
     var minutes: Int? = nil
 }

@@ -12,15 +12,19 @@ struct RatingSheet: View {
     let media: Media
     /// empty when the work hasn't been rated yet
     let savedMarks: [Int]
+    /// The score is about to finish the work, so the day is asked for as well
+    let finishes: Bool
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
     @State private var marks: [Int]
+    @State private var finishedAt: Date? = .now
 
-    init(media: Media, marks: [Int]) {
+    init(media: Media, marks: [Int], finishes: Bool = false) {
         self.media = media
         self.savedMarks = marks
+        self.finishes = finishes
         let count = media.type.scoreCard.criteria.count
         _marks = State(initialValue: marks.count == count ? marks : Array(repeating: 5, count: count))
     }
@@ -46,6 +50,9 @@ struct RatingSheet: View {
                 } footer: {
                     Text("Multiplies the craft by \(ScoreCard.multiplier(for: marks[ScoreCard.craftCount]), format: .multiplier).")
                 }
+                if finishes {
+                    DateRow(title: "Finished", date: $finishedAt)
+                }
                 if !savedMarks.isEmpty {
                     Button("Remove Score", role: .destructive) {
                         modelContext.setMarks([], of: media)
@@ -68,6 +75,7 @@ struct RatingSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(role: .confirm) {
+                        if finishes { modelContext.complete(media, on: finishedAt) }
                         modelContext.setMarks(marks, of: media)
                         dismiss()
                     }

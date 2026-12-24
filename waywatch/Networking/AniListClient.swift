@@ -39,10 +39,12 @@ struct AniListClient: MediaSource {
         let request = try request(Self.lengthQuery, variables: ["id": media.sourceId])
         let answer: LengthAnswer = try await HTTP.load(request)
         let work = answer.data.Media
-        return MediaLength(units: work.episodes ?? work.chapters, minutes: work.duration)
+        // the whole number is often known in advance, but only a part of the episodes is out
+        return MediaLength(units: work.episodes ?? work.chapters,
+                           released: work.nextAiringEpisode.map { $0.episode - 1 }, minutes: work.duration)
     }
 
-    private static let lengthQuery = "query ($id: Int) { Media(id: $id) { episodes duration chapters } }"
+    private static let lengthQuery = "query ($id: Int) { Media(id: $id) { episodes duration chapters nextAiringEpisode { episode } } }"
 
     private func request(_ query: String, variables: some Encodable) throws -> URLRequest {
         var request = URLRequest(url: Self.url)
@@ -93,7 +95,13 @@ private extension AniListClient {
 
         struct Content: Decodable { let Media: Work }
         /// anime has the first two, manga the last; an unfinished work has neither count
-        struct Work: Decodable { let episodes: Int?; let duration: Int?; let chapters: Int? }
+        struct Work: Decodable {
+            let episodes: Int?
+            let duration: Int?
+            let chapters: Int?
+            let nextAiringEpisode: NextEpisode?
+        }
+        struct NextEpisode: Decodable { let episode: Int }
     }
 
     struct Answer: Decodable {

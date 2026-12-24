@@ -16,6 +16,8 @@ struct StatusMenu<Label: View>: View {
     let status: LibraryStatus?
     @ViewBuilder let label: Label
 
+    @State private var isFinishing = false
+
     var body: some View {
         Menu {
             Picker("Status", selection: selection) {
@@ -24,10 +26,12 @@ struct StatusMenu<Label: View>: View {
                         .tag(LibraryStatus?.some(status))
                 }
             }
+            Button("Completed Earlier…", systemImage: "calendar") { isFinishing = true }
         } label: {
             label
         }
         .sensoryFeedback(.success, trigger: status)
+        .sheet(isPresented: $isFinishing) { FinishSheet(media: media) }
     }
 
     private var selection: Binding<LibraryStatus?> {
