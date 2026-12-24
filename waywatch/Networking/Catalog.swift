@@ -15,6 +15,7 @@ enum Catalog {
         case .game: IGDBClient()
         case .album: AppleMusicClient()
         case .comic: ComicVineClient()
+        case .book: BookCatalog()
         }
     }
 
@@ -24,6 +25,10 @@ enum Catalog {
 
     static func length(of media: Media) async throws -> MediaLength {
         try await source(for: media.type).length(of: media)
+    }
+
+    static func details(of media: Media) async throws -> Media {
+        try await source(for: media.type).details(of: media)
     }
 
     /// First pages are kept until the app is closed, so that moving between filters
@@ -42,23 +47,23 @@ enum Catalog {
 
 // MARK: - Where the data comes from
 
-extension MediaType {
-    var sourceName: String {
-        switch self {
+extension Media {
+    /// nil for a book that only the user's file knows about, and so is the address
+    var sourceName: String? {
+        switch type {
         case .movie, .show: "TMDB"
         case .anime, .manga: "AniList"
         case .game: "IGDB"
         case .album: "Apple Music"
         case .comic: "Comic Vine"
+        case .book: BookOrigin(sourceId: sourceId).site
         }
     }
-}
 
-extension Media {
     /// Page of the work on the site of its source
-    var sourceURL: URL {
+    var sourceURL: URL? {
         if let page { return page }
-        let address = switch type {
+        let address: String? = switch type {
         case .movie: "https://www.themoviedb.org/movie/\(sourceId)"
         case .show: "https://www.themoviedb.org/tv/\(sourceId)"
         case .anime: "https://anilist.co/anime/\(sourceId)"
@@ -67,7 +72,8 @@ extension Media {
         case .game: "https://www.igdb.com"
         case .comic: "https://comicvine.gamespot.com"
         case .album: "https://music.apple.com/album/\(sourceId)"
+        case .book: BookOrigin(sourceId: sourceId).address
         }
-        return URL(string: address)!
+        return address.flatMap { URL(string: $0) }
     }
 }

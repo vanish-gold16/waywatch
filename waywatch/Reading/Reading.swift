@@ -27,7 +27,8 @@ enum ReadingSite: String, Codable {
         switch type {
         case .manga: self = .mangaLib
         case .comic: self = .uniComics
-        case .movie, .show, .anime, .game, .album: return nil
+        // a book is the user's own file and needs no site, see `Books`
+        case .movie, .show, .anime, .game, .album, .book: return nil
         }
     }
 

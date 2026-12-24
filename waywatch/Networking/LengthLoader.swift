@@ -45,10 +45,11 @@ enum LengthLoader {
 }
 
 private extension MediaType {
-    /// AniList allows 30 requests a minute, Apple about 20 and Comic Vine 200 an hour
+    /// AniList allows 30 requests a minute, Apple about 20 and Comic Vine 200 an hour.
+    /// The sources of books keep their own time
     var pause: Duration {
         switch self {
-        case .movie, .show, .game: .milliseconds(300)
+        case .movie, .show, .game, .book: .milliseconds(300)
         case .anime, .manga: .seconds(2.2)
         case .album, .comic: .seconds(3.2)
         }

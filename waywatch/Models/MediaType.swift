@@ -15,6 +15,7 @@ enum MediaType: String, Codable, CaseIterable, Identifiable {
     case game
     case album
     case comic
+    case book
 
     var id: Self { self }
 
@@ -28,6 +29,7 @@ enum MediaType: String, Codable, CaseIterable, Identifiable {
         case .game: "Game"
         case .album: "Album"
         case .comic: "Comic"
+        case .book: "Book"
         }
     }
 
@@ -41,6 +43,7 @@ enum MediaType: String, Codable, CaseIterable, Identifiable {
         case .game: "Games"
         case .album: "Albums"
         case .comic: "Comics"
+        case .book: "Books"
         }
     }
 
@@ -53,6 +56,7 @@ enum MediaType: String, Codable, CaseIterable, Identifiable {
         case .game: "gamecontroller"
         case .album: "opticaldisc"
         case .comic: "magazine"
+        case .book: "text.book.closed"
         }
     }
 
@@ -62,6 +66,7 @@ enum MediaType: String, Codable, CaseIterable, Identifiable {
         case .show, .anime: "episode"
         case .manga: "chapter"
         case .comic: "issue"
+        case .book: "page"
         case .movie, .game, .album: nil
         }
     }
@@ -69,7 +74,7 @@ enum MediaType: String, Codable, CaseIterable, Identifiable {
     /// Width to height
     var posterAspect: CGFloat {
         switch self {
-        case .movie, .show, .anime, .manga, .game, .comic: 2.0 / 3.0
+        case .movie, .show, .anime, .manga, .game, .comic, .book: 2.0 / 3.0
         case .album: 1
         }
     }

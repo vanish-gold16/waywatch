@@ -48,12 +48,12 @@ extension LibraryItem {
 }
 
 extension LibraryItem {
-    /// Manga and comics have no minutes and a game has no length at all, so nobody is asked about them.
+    /// Manga, comics and books have no minutes and a game has no length at all, so nobody is asked about them.
     /// A work that is still coming out is asked about once a week
     var needsLength: Bool {
         let isKnown = switch type {
         case .game: true
-        case .manga, .comic: unitCount != nil
+        case .manga, .comic, .book: unitCount != nil
         case .movie, .album: unitMinutes != nil
         case .show, .anime: unitMinutes != nil && unitCount != nil && releasedCount == nil
         }

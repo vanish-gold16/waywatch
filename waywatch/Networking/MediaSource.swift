@@ -17,11 +17,13 @@ protocol MediaSource {
     /// Pages start at 1; an empty array means there is nothing further
     func list(_ list: CatalogList, type: MediaType, page: Int) async throws -> [Media]
     func length(of media: Media) async throws -> MediaLength
+    /// The same work with what the search has left out
+    func details(of media: Media) async throws -> Media
 }
 
 /// How long a work is, as far as its source knows
 struct MediaLength {
-    /// Episodes, chapters or issues in the finished work
+    /// Episodes, chapters, issues or pages in the finished work
     var units: Int? = nil
     /// The same while it is still coming out: how many there are so far
     var released: Int? = nil
@@ -32,6 +34,8 @@ struct MediaLength {
 extension MediaSource {
     /// IGDB has no single length for a game
     func length(of media: Media) async throws -> MediaLength { MediaLength() }
+    /// Only the search for books comes without the text about them
+    func details(of media: Media) async throws -> Media { media }
 }
 
 enum SourceError: LocalizedError {

@@ -69,8 +69,9 @@ struct ProgressSection: View {
         }
     }
 
-    private var progress: Binding<Int> {
-        Binding { item.progress } set: { modelContext.setProgress($0, of: item) }
+    /// Nothing instead of a zero, which would stay next to what is typed
+    private var progress: Binding<Int?> {
+        Binding { item.progress.nonZero } set: { modelContext.setProgress($0 ?? 0, of: item) }
     }
 
     private func dates(_ path: ReferenceWritableKeyPath<LibraryItem, Date?>) -> Binding<Date?> {

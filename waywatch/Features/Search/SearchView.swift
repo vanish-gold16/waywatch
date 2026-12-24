@@ -25,7 +25,7 @@ struct SearchView: View {
             Group {
                 if request == nil {
                     ContentUnavailableView("Find anything", systemImage: "magnifyingglass",
-                                           description: Text("Movies, shows, anime, manga, games, albums and comics"))
+                                           description: Text("Movies, shows, anime, manga, games, albums, comics and books"))
                 } else if isEverythingEmpty {
                     ContentUnavailableView.search(text: request?.text ?? "")
                 } else {
@@ -35,7 +35,7 @@ struct SearchView: View {
             .navigationTitle("Search")
             .navigationDestination(for: Media.self) { MediaDetailView(media: $0) }
             .safeAreaBar(edge: .top) { TypeFilterBar(selection: $filter) }
-            .searchable(text: $text, prompt: "Titles and artists")
+            .searchable(text: $text, prompt: "Titles, artists and authors")
             .onSubmit(of: .search) {
                 let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !query.isEmpty else { return }
