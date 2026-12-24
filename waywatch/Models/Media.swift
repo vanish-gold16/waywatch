@@ -2,7 +2,7 @@
 //  Media.swift
 //  waywatch
 //
-//  A work as it comes from any of the sources (TMDB, AniList, IGDB, iTunes),
+//  A work as it comes from any of the sources (TMDB, AniList, IGDB, iTunes, Comic Vine),
 //  whether or not it is in the library
 //
 import Foundation
@@ -12,7 +12,7 @@ struct Media: Identifiable, Hashable {
     let sourceId: Int
     let type: MediaType
     let name: String
-    /// Artist of an album; the other sources don't send an author with search results
+    /// Artist of an album or publisher of a comic; the other sources don't send an author with search results
     var creator: String? = nil
     var poster: URL? = nil
     var overview: String = ""

@@ -100,7 +100,8 @@ private struct CoverRow: View {
             Text(media.name)
                 .font(.subheadline)
                 .lineLimit(1)
-            Text(media.creator ?? media.year.map(String.init) ?? media.type.title)
+            // a publisher tells less about a comic than the year
+            Text((media.type == .comic ? nil : media.creator) ?? media.year.map(String.init) ?? media.type.title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -110,6 +111,6 @@ private struct CoverRow: View {
 }
 
 extension MediaType {
-    /// Apple only publishes the most played albums
-    var hasTopRated: Bool { self != .album }
+    /// Apple only publishes the most played albums, and Comic Vine has no ratings
+    var hasTopRated: Bool { self != .album && self != .comic }
 }

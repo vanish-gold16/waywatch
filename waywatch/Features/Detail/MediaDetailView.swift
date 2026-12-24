@@ -32,8 +32,8 @@ struct MediaDetailView: View {
     var body: some View {
         List {
             header
-            if let item, Reading.isAvailable(for: media.type) {
-                ReadingSection(item: item, isLinking: $isLinking, start: $reading)
+            if let item, Reading.isAvailable(for: media.type), let site = ReadingSite(for: media.type) {
+                ReadingSection(item: item, site: site, isLinking: $isLinking, start: $reading)
             }
             if let item, Watching.isAvailable(for: media.type) {
                 WatchingSection(item: item, isLinking: $isLinking)
@@ -76,11 +76,11 @@ struct MediaDetailView: View {
         }
         .sheet(isPresented: $isLinking) {
             if let item {
-                if media.type == .anime { ReleaseSheet(item: item) } else { LinkSheet(item: item) }
+                if let site = ReadingSite(for: media.type) { LinkSheet(item: item, site: site) } else { ReleaseSheet(item: item) }
             }
         }
         .fullScreenCover(item: $reading) { start in
-            if let item, let slug = item.readingSlug { ReaderView(item: item, slug: slug, start: start) }
+            if let item, let link = item.readingLink { ReaderView(item: item, link: link, start: start) }
         }
     }
 
@@ -155,7 +155,7 @@ struct MediaDetailView: View {
     private var details: some View {
         Section("Details") {
             LabeledContent("Type", value: media.type.title)
-            if let creator = media.creator { LabeledContent("Artist", value: creator) }
+            if let creator = media.creator { LabeledContent(media.type == .comic ? "Publisher" : "Artist", value: creator) }
             if let year = media.year { LabeledContent("Year", value: String(year)) }
             if !media.genres.isEmpty {
                 LabeledContent("Genres", value: media.genres.joined(separator: ", "))

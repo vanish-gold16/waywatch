@@ -30,7 +30,7 @@ enum LibraryStatus: String, Codable {
         case .progress:
             switch type {
             case .movie, .show, .anime: return "Watching"
-            case .manga: return "Reading"
+            case .manga, .comic: return "Reading"
             case .game: return "Playing"
             case .album: return "Listening"
             }

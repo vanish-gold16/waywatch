@@ -28,6 +28,7 @@ enum LengthLoader {
                     failed.insert(id)
                     // the rest would get the same answer
                     if case SourceError.badStatus(429) = error { break }
+                    if error is GuestError { break }
                 }
                 try? await Task.sleep(for: item.type.pause)
             }
@@ -44,12 +45,12 @@ enum LengthLoader {
 }
 
 private extension MediaType {
-    /// AniList allows 30 requests a minute and Apple about 20
+    /// AniList allows 30 requests a minute, Apple about 20 and Comic Vine 200 an hour
     var pause: Duration {
         switch self {
         case .movie, .show, .game: .milliseconds(300)
         case .anime, .manga: .seconds(2.2)
-        case .album: .seconds(3.2)
+        case .album, .comic: .seconds(3.2)
         }
     }
 }

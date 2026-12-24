@@ -21,7 +21,7 @@ protocol MediaSource {
 
 /// How long a work is, as far as its source knows
 struct MediaLength {
-    /// Episodes or chapters in the finished work
+    /// Episodes, chapters or issues in the finished work
     var units: Int? = nil
     /// The same while it is still coming out: how many there are so far
     var released: Int? = nil
@@ -37,12 +37,14 @@ extension MediaSource {
 enum SourceError: LocalizedError {
     case badStatus(Int)
     case missingKey(String)
+    case wrongKey(String)
 
     var errorDescription: String? {
         switch self {
         case .badStatus(429): "Too many requests. Wait a minute and try again."
         case .badStatus(let code): "The server answered with an error (\(code))."
         case .missingKey(let name): "Add a \(name) key to Secrets.swift."
+        case .wrongKey(let name): "\(name) didn't accept the key from Secrets.swift."
         }
     }
 }
@@ -60,17 +62,27 @@ enum HTTP {
     }
 }
 
-extension Int {
+nonisolated extension Int {
     /// Sources write 0 when they don't know
     var nonZero: Int? { self == 0 ? nil : self }
 }
 
-extension String {
+nonisolated extension String {
     /// Sites write an empty line when there is nothing to say
     var nonEmpty: String? { isEmpty ? nil : self }
 
     /// "1999-10-15" -> 1999
     var leadingYear: Int? { split(separator: "-").first.flatMap { Int($0) } }
+
+    /// Names are compared by words: "Spider-Man & Silk" -> ["spider", "man", "and", "silk"],
+    /// "B.P.R.D." -> ["bprd"]
+    var words: [String] {
+        replacing(/['’.]/, with: "")
+            .replacing("&", with: " and ")
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .split { !$0.isLetter && !$0.isNumber }
+            .map(String.init)
+    }
 
     /// AniList sends descriptions with HTML tags inside
     var strippingHTML: String {

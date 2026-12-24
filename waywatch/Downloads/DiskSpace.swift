@@ -27,7 +27,7 @@ extension LibraryItem {
     /// Folders and videos of the downloaded chapters and episodes; empty when there are none
     var downloads: [URL] {
         var places: [URL] = []
-        if let slug = readingSlug, !ReadingStore.savedChapters(of: slug).isEmpty { places.append(ReadingStore.folder(of: slug)) }
+        if let link = readingLink, !ReadingStore.savedChapters(of: link).isEmpty { places.append(ReadingStore.folder(of: link)) }
         if let release = releaseId { places += WatchingStore.videos(of: release) }
         return places
     }

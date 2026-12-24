@@ -14,6 +14,7 @@ enum Catalog {
         case .anime, .manga: AniListClient()
         case .game: IGDBClient()
         case .album: AppleMusicClient()
+        case .comic: ComicVineClient()
         }
     }
 
@@ -48,6 +49,7 @@ extension MediaType {
         case .anime, .manga: "AniList"
         case .game: "IGDB"
         case .album: "Apple Music"
+        case .comic: "Comic Vine"
         }
     }
 }
@@ -61,8 +63,9 @@ extension Media {
         case .show: "https://www.themoviedb.org/tv/\(sourceId)"
         case .anime: "https://anilist.co/anime/\(sourceId)"
         case .manga: "https://anilist.co/manga/\(sourceId)"
-        // games carry their address in `page`, it can't be made from the id
+        // games and comics carry their address in `page`, it can't be made from the id
         case .game: "https://www.igdb.com"
+        case .comic: "https://comicvine.gamespot.com"
         case .album: "https://music.apple.com/album/\(sourceId)"
         }
         return URL(string: address)!

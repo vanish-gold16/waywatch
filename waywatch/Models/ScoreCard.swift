@@ -122,6 +122,16 @@ extension MediaType {
                 ],
                 impression: .init(title: "Vibe", hint: "The atmosphere it puts you in")
             )
+        case .comic:
+            ScoreCard(
+                craft: [
+                    .init(title: "Story", hint: "Plot, ideas, dialogue"),
+                    .init(title: "Characters", hint: "Writing and how they change"),
+                    .init(title: "Art", hint: "Drawing, inks, own style"),
+                    .init(title: "Color & Paneling", hint: "Mood of the palette, rhythm of the page"),
+                ],
+                impression: .init(title: "Impact", hint: "Pages you go back to look at again")
+            )
         }
     }
 }

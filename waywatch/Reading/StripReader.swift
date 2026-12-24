@@ -17,6 +17,8 @@ struct StripReader<End: View>: View {
     private let tiles: [Tile]
     /// the tile at the top of the screen
     @State private var top: Tile.ID?
+    /// Height to width of the pages the site has not told the size of, learned from their pictures
+    @State private var ratios: [Page.ID: CGFloat] = [:]
 
     /// A piece of a page, see `PageImages`
     private struct Tile: Identifiable {
@@ -50,8 +52,10 @@ struct StripReader<End: View>: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(tiles) { tile in
-                        TileView(images: images, page: tile.page, index: tile.index)
-                            .frame(width: geometry.size.width, height: height(of: tile, width: geometry.size.width))
+                        TileView(images: images, page: tile.page, index: tile.index) { size in
+                            if tile.page.height == 0 { ratios[tile.page.id] = size.height / size.width }
+                        }
+                        .frame(width: geometry.size.width, height: height(of: tile, width: geometry.size.width))
                     }
                     end.id(tiles.count)
                 }
@@ -70,10 +74,11 @@ struct StripReader<End: View>: View {
         }
     }
 
-    /// Known before the picture is loaded, so nothing jumps. Edges fall on whole pixels:
+    /// Mostly known before the picture is loaded, so nothing jumps. Edges fall on whole pixels:
     /// otherwise a thin line shines through between the tiles
     private func height(of tile: Tile, width: CGFloat) -> CGFloat {
-        let ratio = tile.page.width > 0 && tile.page.height > 0 ? CGFloat(tile.page.height) / CGFloat(tile.page.width) : 1.5
+        let page = tile.page
+        let ratio = page.width > 0 && page.height > 0 ? CGFloat(page.height) / CGFloat(page.width) : ratios[page.id] ?? 1.5
         let edge = { (index: Int) in (width * ratio * CGFloat(index) / CGFloat(tile.count) * 3).rounded() / 3 }
         return edge(tile.index + 1) - edge(tile.index)
     }
@@ -84,6 +89,7 @@ private struct TileView: View {
     let images: PageImages
     let page: Page
     let index: Int
+    let onLoad: (CGSize) -> Void
 
     @State private var image: UIImage?
     @State private var hasFailed = false
@@ -108,6 +114,7 @@ private struct TileView: View {
             do {
                 let tiles = try await images.tiles(of: page)
                 image = index < tiles.count ? tiles[index] : nil
+                if let image { onLoad(image.size) }
             } catch {
                 if !Task.isCancelled { hasFailed = true }
             }

@@ -11,22 +11,26 @@ enum ReadingStore {
     /// Not in Caches: the system empties those when it runs out of space
     private static let root = URL.applicationSupportDirectory.appending(path: "Reading")
 
-    /// "34466--jeonjijeog-dogja-sijeom_" -> "34466"; the number alone is safe as a folder name
-    static func folder(of slug: String) -> URL {
-        root.appending(path: String(slug.prefix { $0.isNumber }))
+    /// "34466--jeonjijeog-dogja-sijeom_" -> "34466"; the number alone is safe as a folder name.
+    /// The other site has no numbers, only short English names
+    static func folder(of link: ReadingLink) -> URL {
+        switch link.site {
+        case .mangaLib: root.appending(path: String(link.slug.prefix { $0.isNumber }))
+        case .uniComics: root.appending(path: "unicomics-\(link.slug)")
+        }
     }
 
     // MARK: - List of chapters
 
     /// Kept, so that the list opens without a connection
-    static func chapters(of slug: String) -> [Chapter]? {
-        guard let data = try? Data(contentsOf: folder(of: slug).appending(path: "chapters.json")) else { return nil }
+    static func chapters(of link: ReadingLink) -> [Chapter]? {
+        guard let data = try? Data(contentsOf: folder(of: link).appending(path: "chapters.json")) else { return nil }
         return try? JSONDecoder().decode([Chapter].self, from: data)
     }
 
-    static func save(_ chapters: [Chapter], of slug: String) throws {
-        try makeFolder(folder(of: slug))
-        try JSONEncoder().encode(chapters).write(to: folder(of: slug).appending(path: "chapters.json"), options: .atomic)
+    static func save(_ chapters: [Chapter], of link: ReadingLink) throws {
+        try makeFolder(folder(of: link))
+        try JSONEncoder().encode(chapters).write(to: folder(of: link).appending(path: "chapters.json"), options: .atomic)
     }
 
     /// The site takes chapters away, for example when a title gets a licence.
@@ -49,21 +53,21 @@ enum ReadingStore {
         URL.cachesDirectory.appending(path: "Reading/\(chapter.id)")
     }
 
-    static func pages(of chapter: Chapter, slug: String) async throws -> [Page] {
-        if let pages = savedPages(in: savedFolder(of: chapter.id, slug: slug)) ?? savedPages(in: cacheFolder(of: chapter)) { return pages }
+    static func pages(of chapter: Chapter, in link: ReadingLink) async throws -> [Page] {
+        if let pages = savedPages(in: savedFolder(of: chapter.id, in: link)) ?? savedPages(in: cacheFolder(of: chapter)) { return pages }
         let file = cacheFolder(of: chapter).appending(path: "pages.json")
-        let pages = try await MangaLibClient.shared.pages(of: chapter, slug: slug)
+        let pages = try await link.site.source.pages(of: chapter, slug: link.slug)
         try FileManager.default.createDirectory(at: cacheFolder(of: chapter), withIntermediateDirectories: true)
         try JSONEncoder().encode(pages).write(to: file, options: .atomic)
         return pages
     }
 
-    static func image(of page: Page, in chapter: Chapter, slug: String) async throws -> Data {
+    static func image(of page: Page, in chapter: Chapter, of link: ReadingLink, isDownload: Bool = false) async throws -> Data {
         let name = String(page.number)
-        if let data = try? Data(contentsOf: savedFolder(of: chapter.id, slug: slug).appending(path: name)) { return data }
+        if let data = try? Data(contentsOf: savedFolder(of: chapter.id, in: link).appending(path: name)) { return data }
         let file = cacheFolder(of: chapter).appending(path: name)
         if let data = try? Data(contentsOf: file) { return data }
-        let data = try await MangaLibClient.shared.image(of: page)
+        let data = try await link.site.source.image(of: page, isDownload: isDownload)
         try? data.write(to: file, options: .atomic)
         return data
     }
@@ -75,22 +79,22 @@ enum ReadingStore {
 
     // MARK: - Downloaded chapters
 
-    private static func savedFolder(of chapter: Int, slug: String) -> URL {
-        folder(of: slug).appending(path: String(chapter))
+    private static func savedFolder(of chapter: Int, in link: ReadingLink) -> URL {
+        folder(of: link).appending(path: String(chapter))
     }
 
     /// A folder with a number for a name is a whole chapter, see `download`
-    static func savedChapters(of slug: String) -> Set<Int> {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder(of: slug).path)) ?? []
+    static func savedChapters(of link: ReadingLink) -> Set<Int> {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder(of: link).path)) ?? []
         return Set(names.compactMap { Int($0) })
     }
 
     /// Pages gather in a folder on the side, which takes its place only when it is complete.
     /// So a chapter is either here as a whole or not here at all
-    static func download(_ chapter: Chapter, of slug: String, progress: (Double) -> Void) async throws {
-        let place = savedFolder(of: chapter.id, slug: slug)
+    static func download(_ chapter: Chapter, of link: ReadingLink, progress: (Double) -> Void) async throws {
+        let place = savedFolder(of: chapter.id, in: link)
         guard !FileManager.default.fileExists(atPath: place.path) else { return }
-        let pages = try await pages(of: chapter, slug: slug)
+        let pages = try await pages(of: chapter, in: link)
         // a new name every time: a cancelled download may still be cleaning up after itself
         let draft = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: draft, withIntermediateDirectories: true)
@@ -99,26 +103,26 @@ enum ReadingStore {
         for (index, page) in pages.enumerated() {
             try Task.checkCancellation()
             // pages that were already read come from Caches
-            let data = try await image(of: page, in: chapter, slug: slug)
+            let data = try await image(of: page, in: chapter, of: link, isDownload: true)
             try data.write(to: draft.appending(path: String(page.number)))
             progress(Double(index + 1) / Double(pages.count))
         }
         try JSONEncoder().encode(pages).write(to: draft.appending(path: "pages.json"))
         try Task.checkCancellation()
-        try makeFolder(folder(of: slug))
+        try makeFolder(folder(of: link))
         try FileManager.default.moveItem(at: draft, to: place)
         // the same pages don't need to take the space twice
         try? FileManager.default.removeItem(at: cacheFolder(of: chapter))
     }
 
-    static func deleteSaved(_ chapter: Int, of slug: String) {
-        try? FileManager.default.removeItem(at: savedFolder(of: chapter, slug: slug))
+    static func deleteSaved(_ chapter: Int, of link: ReadingLink) {
+        try? FileManager.default.removeItem(at: savedFolder(of: chapter, in: link))
     }
 
     // MARK: - Cleaning
 
-    static func deleteEverything(of slug: String) {
-        try? FileManager.default.removeItem(at: folder(of: slug))
+    static func deleteEverything(of link: ReadingLink) {
+        try? FileManager.default.removeItem(at: folder(of: link))
     }
 
     private static func makeFolder(_ url: URL) throws {

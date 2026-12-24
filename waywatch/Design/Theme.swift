@@ -28,6 +28,7 @@ enum Waywatch {
             case .manga: adaptive(light: 0xF2A600, dark: 0xD28E05)
             case .game: adaptive(light: 0xEE7FAC, dark: 0xE24D8B)
             case .album: adaptive(light: 0x008A17, dark: 0x0AAC23)
+            case .comic: adaptive(light: 0x7D23BC, dark: 0x894ABF)
             }
         }
 

@@ -34,9 +34,9 @@ class LibraryItem {
     /// The user's marks in the order of `ScoreCard.criteria`; empty until rated
     var marks: [Int] = []
 
-    /// Episodes or chapters behind the user
+    /// Episodes, chapters or issues behind the user
     var progress: Int = 0
-    /// Episodes or chapters in the whole work; nil while it is unknown or still coming out
+    /// The same in the whole work; nil while it is unknown or still coming out
     var unitCount: Int? = nil
     /// The same while the work is still coming out: how many there are so far
     var releasedCount: Int? = nil
@@ -47,7 +47,7 @@ class LibraryItem {
 
     /// The same work on the site it is read from, see `Reading`
     var readingSlug: String? = nil
-    /// Ids of the chapters on that site
+    /// Ids of the chapters or issues on that site
     var readChapters: [Int] = []
     /// Where the reader was closed: the chapter and the part of it behind, from 0 to 1
     var openChapter: Int? = nil
@@ -211,7 +211,7 @@ extension ModelContext {
 
     func removeFromLibrary(_ media: Media) {
         if let item = libraryItem(for: media) {
-            if let slug = item.readingSlug { forgetFiles(of: slug) }
+            if let link = item.readingLink { forgetFiles(of: link) }
             for site in WatchingSite.allCases {
                 if let release = item.release(on: site) { forgetFiles(of: release) }
             }

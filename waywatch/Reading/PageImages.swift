@@ -17,16 +17,16 @@ final class PageImages {
     nonisolated static let tileHeight = 2048
 
     let chapter: Chapter
-    let slug: String
+    let link: ReadingLink
 
     private var loading: [Int: Task<[UIImage], Error>] = [:]
     /// numbers of the pages, the last used at the end
     private var recent: [Int] = []
     private static let keptPages = 5
 
-    init(chapter: Chapter, slug: String) {
+    init(chapter: Chapter, link: ReadingLink) {
         self.chapter = chapter
-        self.slug = slug
+        self.link = link
     }
 
     /// How many tiles a page of this size is cut into
@@ -41,7 +41,7 @@ final class PageImages {
 
         // several tiles of a page ask at the same time, and all wait for one download
         let task = loading[page.number] ?? Task {
-            let data = try await ReadingStore.image(of: page, in: chapter, slug: slug)
+            let data = try await ReadingStore.image(of: page, in: chapter, of: link)
             return try await Self.cut(data, into: Self.tileCount(of: page))
         }
         loading[page.number] = task

@@ -3,7 +3,7 @@
 //  waywatch
 //
 //  Finds a work from the library on the site. The user confirms the match:
-//  fan comics often carry the very same name
+//  fan comics often carry the very same name, and a series can start anew under the old one
 //
 import SwiftData
 import SwiftUI
@@ -11,6 +11,7 @@ import SwiftUI
 struct LinkSheet: View {
 
     let item: LibraryItem
+    let site: ReadingSite
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -20,8 +21,9 @@ struct LinkSheet: View {
     @State private var titles: [SiteTitle]?
     @State private var failure: String?
 
-    init(item: LibraryItem) {
+    init(item: LibraryItem, site: ReadingSite) {
         self.item = item
+        self.site = site
         _text = State(initialValue: item.name)
         _query = State(initialValue: item.name)
     }
@@ -33,12 +35,19 @@ struct LinkSheet: View {
                     Label(failure, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.secondary)
                 } else if let titles {
+                    if site == .uniComics, !titles.isEmpty {
+                        // the search goes through both names of every title on the site
+                        Text("Not here? Try the Russian name, or only a part of it.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .listRowSeparator(.hidden)
+                    }
                     ForEach(titles) { title in
                         Button {
                             modelContext.link(item, to: title.slug)
                             dismiss()
                         } label: {
-                            row(for: title)
+                            TitleRow(title: title, site: site)
                         }
                         .buttonStyle(.plain)
                     }
@@ -53,7 +62,7 @@ struct LinkSheet: View {
             }
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Title")
             .onSubmit(of: .search) { query = text }
-            .navigationTitle("Find on MangaLib")
+            .navigationTitle("Find on \(site.title)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -64,32 +73,12 @@ struct LinkSheet: View {
         .task(id: query) { await search() }
     }
 
-    private func row(for title: SiteTitle) -> some View {
-        HStack(spacing: Waywatch.Space.x3) {
-            SiteCover(url: title.cover)
-            VStack(alignment: .leading, spacing: Waywatch.Space.x1) {
-                Text(title.name)
-                    .font(.headline)
-                    .lineLimit(2)
-                if let localName = title.localName {
-                    Text(localName)
-                        .font(.subheadline)
-                        .lineLimit(2)
-                }
-                Text([title.kind, title.year].compactMap(\.self).joined(separator: " · "))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .contentShape(.rect)
-    }
-
     private func search() async {
         titles = nil
         failure = nil
         do {
-            let found = try await MangaLibClient.shared.search(query)
+            let found = try await site.source.search(query)
+            guard !Task.isCancelled else { return }
             // a full match first, the rest in the order of the site
             let exact = found.filter { $0.name.localizedCaseInsensitiveCompare(item.name) == .orderedSame }
             titles = exact + found.filter { !exact.contains($0) }
@@ -99,9 +88,45 @@ struct LinkSheet: View {
     }
 }
 
+private struct TitleRow: View {
+
+    let title: SiteTitle
+    let site: ReadingSite
+
+    /// with what the search has left out, once it is loaded
+    @State private var full: SiteTitle?
+
+    var body: some View {
+        let title = full ?? title
+        HStack(spacing: Waywatch.Space.x3) {
+            if let cover = title.cover { SiteCover(url: cover, site: site) }
+            VStack(alignment: .leading, spacing: Waywatch.Space.x1) {
+                Text(title.name)
+                    .font(.headline)
+                    .lineLimit(2)
+                if let localName = title.localName {
+                    Text(localName)
+                        .font(.subheadline)
+                        .lineLimit(2)
+                }
+                let facts = [title.kind, title.year].compactMap(\.self)
+                // a space keeps the height of the row while they are on their way
+                Text(facts.isEmpty ? " " : facts.joined(separator: " · "))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(.rect)
+        // the names are enough to choose when this doesn't work out
+        .task(id: title.slug) { full = try? await site.source.details(of: title) }
+    }
+}
+
 private struct SiteCover: View {
 
-    let url: URL?
+    let url: URL
+    let site: ReadingSite
 
     @State private var image: UIImage?
 
@@ -115,7 +140,7 @@ private struct SiteCover: View {
             .accessibilityHidden(true)
             .task(id: url) {
                 // without a cover the names are still enough to choose
-                guard let url, let data = try? await MangaLibClient.shared.cover(at: url) else { return }
+                guard let data = try? await site.source.cover(at: url) else { return }
                 image = UIImage(data: data)
             }
     }

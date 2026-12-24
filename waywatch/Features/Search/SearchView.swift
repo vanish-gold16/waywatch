@@ -25,7 +25,7 @@ struct SearchView: View {
             Group {
                 if request == nil {
                     ContentUnavailableView("Find anything", systemImage: "magnifyingglass",
-                                           description: Text("Movies, shows, anime, manga, games and albums"))
+                                           description: Text("Movies, shows, anime, manga, games, albums and comics"))
                 } else if isEverythingEmpty {
                     ContentUnavailableView.search(text: request?.text ?? "")
                 } else {

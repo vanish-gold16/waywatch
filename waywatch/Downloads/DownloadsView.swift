@@ -20,7 +20,7 @@ struct DownloadsView: View {
 
         List {
             QueueRow(queue: EpisodeDownloads.shared.queue, unit: "episode")
-            QueueRow(queue: ChapterDownloads.shared.queue, unit: "chapter")
+            QueueRow(queue: ChapterDownloads.shared.queue, unit: chapterUnit)
             ForEach(visible) { item in
                 NavigationLink(value: item.media) {
                     HStack {
@@ -42,12 +42,18 @@ struct DownloadsView: View {
                 ProgressView()
             } else if visible.isEmpty, EpisodeDownloads.shared.queue.jobs.isEmpty, ChapterDownloads.shared.queue.jobs.isEmpty {
                 ContentUnavailableView("Nothing downloaded", systemImage: "arrow.down.circle",
-                                       description: Text("Chapters and episodes are downloaded from their lists."))
+                                       description: Text("Chapters, issues and episodes are downloaded from their lists."))
             }
         }
         .navigationTitle("Downloads")
         // counted again after everything that arrives
         .task(id: [EpisodeDownloads.shared.queue.jobs.count, ChapterDownloads.shared.queue.jobs.count]) { await count() }
+    }
+
+    /// Manga and comics wait in one queue
+    private var chapterUnit: String {
+        let units = Set(ChapterDownloads.shared.queue.jobs.map(\.link.site.unit))
+        return units.count == 1 ? units.first! : "download"
     }
 
     private func count() async {
@@ -61,7 +67,7 @@ struct DownloadsView: View {
 
     /// The link, the progress and the marks stay
     private func deleteDownloads(of item: LibraryItem) {
-        if let slug = item.readingSlug { ChapterDownloads.shared.deleteAll(of: slug) }
+        if let link = item.readingLink { ChapterDownloads.shared.deleteAll(of: link) }
         if let release = item.releaseId { EpisodeDownloads.shared.deleteAll(of: release) }
         sizes?[item.persistentModelID] = nil
     }

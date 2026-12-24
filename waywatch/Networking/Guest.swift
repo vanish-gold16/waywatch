@@ -23,8 +23,8 @@ final class Guest {
         switch http.statusCode {
         case 200:
             return data
-        case 403, 429:
-            // asking again right away only makes it worse
+        case 403, 420, 429:
+            // asking again right away only makes it worse. 420 is how Comic Vine says 429
             let wait = http.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 120
             pausedUntil = .now + max(wait, 60)
             throw GuestError.paused(until: pausedUntil)

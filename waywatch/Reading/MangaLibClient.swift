@@ -6,7 +6,7 @@
 //
 import Foundation
 
-final class MangaLibClient {
+final class MangaLibClient: ChapterSource {
 
     static let shared = MangaLibClient()
 
@@ -67,7 +67,8 @@ final class MangaLibClient {
         return pages.sorted { $0.number < $1.number }
     }
 
-    func image(of page: Page) async throws -> Data {
+    /// Downloads keep the same pace as reading
+    func image(of page: Page, isDownload: Bool) async throws -> Data {
         let server = try await currentImageServer()
         // paths come as "//manga/…"; one slash is enough
         let path = "/" + page.path.drop { $0 == "/" }
@@ -103,16 +104,6 @@ final class MangaLibClient {
     /// "2027-01-07T17:00:00.000000Z"
     private static func date(_ text: String?) -> Date? {
         text.flatMap { try? Date($0.prefix(19) + "Z", strategy: .iso8601) }
-    }
-}
-
-enum ReadingError: LocalizedError, LastingError {
-    case noPages
-
-    var errorDescription: String? {
-        switch self {
-        case .noPages: "The site has no pages for this chapter."
-        }
     }
 }
 

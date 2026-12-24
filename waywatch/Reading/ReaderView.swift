@@ -36,24 +36,34 @@ enum ReaderMode: String, CaseIterable, Identifiable {
     }
 
     /// Webtoons are drawn as one long strip, and their pages are much higher than wide
-    func resolved(for pages: [Page]) -> ReaderMode {
+    func resolved(for pages: [Page], on site: ReadingSite) -> ReaderMode {
         guard self == .automatic else { return self }
         let long = pages.count { $0.height > $0.width * 2 }
-        return long * 2 > pages.count ? .strip : .rightToLeft
+        if long * 2 > pages.count { return .strip }
+        return site == .mangaLib ? .rightToLeft : .leftToRight
+    }
+
+    /// Manga and comics are read in opposite directions, so what is chosen for one doesn't
+    /// change the other
+    static func key(for site: ReadingSite) -> String {
+        switch site {
+        case .mangaLib: "readerMode"
+        case .uniComics: "comicReaderMode"
+        }
     }
 }
 
 struct ReaderView: View {
 
     let item: LibraryItem
-    let slug: String
+    let link: ReadingLink
     let chapters: [Chapter]
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
-    @AppStorage("readerMode") private var mode = ReaderMode.automatic
+    @AppStorage private var mode: ReaderMode
 
     @State private var chapter: Chapter
     /// The part of the chapter behind, from 0 to 1
@@ -76,10 +86,11 @@ struct ReaderView: View {
         let images: PageImages
     }
 
-    init(item: LibraryItem, slug: String, start: ReadingStart) {
+    init(item: LibraryItem, link: ReadingLink, start: ReadingStart) {
         self.item = item
-        self.slug = slug
+        self.link = link
         self.chapters = start.chapters
+        _mode = AppStorage(wrappedValue: .automatic, ReaderMode.key(for: link.site))
         _chapter = State(initialValue: start.chapter)
         _position = State(initialValue: start.position)
     }
@@ -124,7 +135,7 @@ struct ReaderView: View {
     private func pages(of content: Content) -> some View {
         let toggleControls = { withAnimation(.snappy) { areControlsVisible.toggle() } }
         let hideControls = { withAnimation(.snappy) { areControlsVisible = false } }
-        switch mode.resolved(for: content.pages) {
+        switch mode.resolved(for: content.pages, on: link.site) {
         case .strip, .automatic:
             StripReader(pages: content.pages, images: content.images, position: $position, onTap: toggleControls, onMove: hideControls) { end }
         case .rightToLeft:
@@ -173,7 +184,7 @@ struct ReaderView: View {
 
     private var bottomBar: some View {
         HStack {
-            Button("Previous Chapter", systemImage: "chevron.backward.2") { if let previous { open(previous) } }
+            Button("Previous \(link.site.unit.capitalized)", systemImage: "chevron.backward.2") { if let previous { open(previous) } }
                 .disabled(previous == nil)
             Spacer()
             if let count = content?.pages.count {
@@ -185,7 +196,7 @@ struct ReaderView: View {
                     .glassEffect(Self.glass)
             }
             Spacer()
-            Button("Next Chapter", systemImage: "chevron.forward.2") { if let next { open(next) } }
+            Button("Next \(link.site.unit.capitalized)", systemImage: "chevron.forward.2") { if let next { open(next) } }
                 .disabled(next == nil)
         }
         .labelStyle(.iconOnly)
@@ -208,7 +219,7 @@ struct ReaderView: View {
                 Button("Read \(next.title)") { open(next) }
                     .buttonStyle(.glassProminent)
             } else {
-                Text("This is the last open chapter.")
+                Text("This is the last open \(link.site.unit).")
                     .foregroundStyle(.secondary)
                 Button("Close") { dismiss() }
                     .buttonStyle(.glass)
@@ -222,7 +233,7 @@ struct ReaderView: View {
 
     private func failureView(_ message: String) -> some View {
         ContentUnavailableView {
-            Label("Can't open the chapter", systemImage: "book.closed")
+            Label("Can't open the \(link.site.unit)", systemImage: "book.closed")
         } description: {
             Text(message)
         } actions: {
@@ -251,9 +262,9 @@ struct ReaderView: View {
     private func load() async {
         guard content == nil else { return }
         do {
-            let pages = try await ReadingStore.pages(of: chapter, slug: slug)
+            let pages = try await ReadingStore.pages(of: chapter, in: link)
             guard !Task.isCancelled else { return }
-            content = Content(pages: pages, images: PageImages(chapter: chapter, slug: slug))
+            content = Content(pages: pages, images: PageImages(chapter: chapter, link: link))
             // only now: a chapter that didn't open must not take the place of the one before
             modelContext.savePlace(position, in: chapter, of: item)
         } catch {
@@ -262,7 +273,7 @@ struct ReaderView: View {
     }
 
     private func finish() {
-        if modelContext.finish(chapter, of: item) { finishedCount += 1 }
+        if modelContext.finish(chapter, in: chapters, of: item) { finishedCount += 1 }
         clock.touch()
         writeDown()
     }

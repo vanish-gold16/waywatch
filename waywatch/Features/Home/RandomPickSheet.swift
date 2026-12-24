@@ -139,9 +139,15 @@ struct RandomPickSheet: View {
         withAnimation(.snappy) { pick = candidates.randomElement() }
     }
 
-    /// Games need a key, see `Secrets.swift`
+    /// Games and comics need keys, see `Secrets.swift`
     private static var typesWithData: [MediaType] {
-        MediaType.allCases.filter { $0 != .game || !Secrets.igdbClientID.isEmpty }
+        MediaType.allCases.filter { type in
+            switch type {
+            case .game: !Secrets.igdbClientID.isEmpty
+            case .comic: !Secrets.comicVineKey.isEmpty
+            default: true
+            }
+        }
     }
 }
 

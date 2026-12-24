@@ -25,7 +25,7 @@ extension LibraryItem {
         if hasSessions { losses.append("\(logged.reduce(0) { $0 + $1.seconds }.timeSpent) of logged time") }
         if !downloads.isEmpty { losses.append("the downloads") }
         if !readChapters.isEmpty {
-            losses.append("the marks on read chapters")
+            losses.append("the marks on read \(type.unit ?? "chapter")s")
         } else if progress > 0, status != .completed {
             losses.append("your progress")
         }

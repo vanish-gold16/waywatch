@@ -2,7 +2,7 @@
 //  ChaptersView.swift
 //  waywatch
 //
-//  Chapters of a linked work, the newest first
+//  Chapters or issues of a linked work, the newest first
 //
 import SwiftData
 import SwiftUI
@@ -10,7 +10,7 @@ import SwiftUI
 struct ChaptersView: View {
 
     let item: LibraryItem
-    let slug: String
+    let link: ReadingLink
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
@@ -34,6 +34,12 @@ struct ChaptersView: View {
             }
             DownloadFailure(queue: downloads.queue)
             if let chapters {
+                if let whole, !chapters.isEmpty, chapters.count < whole {
+                    // better to know it before the first one
+                    Text("\(link.site.title) has \(chapters.count) of \(whole) \(unit)s.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
                 let read = Set(item.readChapters)
                 ForEach(chapters.reversed()) { chapter in
                     HStack {
@@ -58,11 +64,11 @@ struct ChaptersView: View {
         .listStyle(.plain)
         .overlay {
             if chapters?.isEmpty == true {
-                ContentUnavailableView("No chapters", systemImage: "book.closed",
+                ContentUnavailableView("No \(unit)s", systemImage: "book.closed",
                                        description: Text("The site has this title, but nothing to read in it."))
             }
         }
-        .navigationTitle("Chapters")
+        .navigationTitle("\(unit.capitalized)s")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Menu("More", systemImage: "ellipsis") {
@@ -70,37 +76,43 @@ struct ChaptersView: View {
                 Section(size > 0 ? "On This iPhone: \(size.fileSize)" : "Offline") {
                     ForEach([5, 20], id: \.self) { count in
                         Button("Download Next \(count)", systemImage: "arrow.down.circle") {
-                            downloads.add(next.prefix(count), of: slug)
+                            downloads.add(next.prefix(count), of: link)
                         }
                         .disabled(next.isEmpty)
                     }
-                    Button("Delete Read Chapters", systemImage: "checkmark.circle") {
+                    Button("Delete Read \(unit.capitalized)s", systemImage: "checkmark.circle") {
                         let read = Set(item.readChapters)
-                        downloads.delete((chapters ?? []).filter { read.contains($0.id) }, of: slug)
+                        downloads.delete((chapters ?? []).filter { read.contains($0.id) }, of: link)
                     }
                     Button("Delete All Downloads", systemImage: "trash", role: .destructive) { isDeleting = true }
                 }
-                Button("Unlink from MangaLib", systemImage: "personalhotspot.slash", role: .destructive) { isUnlinking = true }
+                Button("Unlink from \(link.site.title)", systemImage: "personalhotspot.slash", role: .destructive) { isUnlinking = true }
             }
         }
-        .confirmationDialog("Delete all downloaded chapters?", isPresented: $isDeleting, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { downloads.deleteAll(of: slug) }
+        .confirmationDialog("Delete all downloaded \(unit)s?", isPresented: $isDeleting, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { downloads.deleteAll(of: link) }
         } message: {
             Text("They can be downloaded again while the site has them.")
         }
-        .confirmationDialog("Unlink from MangaLib?", isPresented: $isUnlinking, titleVisibility: .visible) {
+        .confirmationDialog("Unlink from \(link.site.title)?", isPresented: $isUnlinking, titleVisibility: .visible) {
             Button("Unlink", role: .destructive) {
                 modelContext.link(item, to: nil)
                 dismiss()
             }
         } message: {
-            Text("Downloaded chapters and the marks on read ones are deleted. The progress and the time stay.")
+            Text("Downloaded \(unit)s and the marks on read ones are deleted. The progress and the time stay.")
         }
         .task(id: savedCount) { size = await DiskSpace.size(of: item.downloads) }
-        .fullScreenCover(item: $start) { ReaderView(item: item, slug: slug, start: $0) }
+        .fullScreenCover(item: $start) { ReaderView(item: item, link: link, start: $0) }
         .refreshable { await load() }
         .task { await load() }
     }
+
+    private var unit: String { link.site.unit }
+
+    /// The catalog counts comics by issues like the site does. For manga the two counts have little
+    /// in common: translators split chapters and add extras
+    private var whole: Int? { item.type == .comic ? item.unitCount ?? item.releasedCount : nil }
 
     private func row(for chapter: Chapter, isRead: Bool) -> some View {
         HStack {
@@ -108,10 +120,12 @@ struct ChaptersView: View {
                 Text(chapter.title)
                     .font(.headline)
                     .foregroundStyle(isRead || chapter.isLocked ? .secondary : .primary)
-                Text(subtitle(of: chapter))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if let subtitle = subtitle(of: chapter) {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
             Spacer()
             if chapter.isLocked {
@@ -127,27 +141,27 @@ struct ChaptersView: View {
         .contextMenu {
             if !chapter.isLocked {
                 Button(isRead ? "Mark as Unread" : "Mark as Read", systemImage: isRead ? "circle" : "checkmark.circle") {
-                    modelContext.setRead(!isRead, [chapter], of: item)
+                    modelContext.setRead(!isRead, [chapter], in: chapters ?? [], of: item)
                 }
                 Button("Mark Everything up to Here as Read", systemImage: "checkmark.circle.badge.questionmark") {
                     let before = (chapters ?? []).prefix { $0.id != chapter.id }
-                    modelContext.setRead(true, before + [chapter], of: item)
+                    modelContext.setRead(true, before + [chapter], in: chapters ?? [], of: item)
                 }
             }
         }
     }
 
     private func downloadButton(for chapter: Chapter) -> some View {
-        DownloadButton(status: downloads.status(of: chapter, of: slug)) {
-            downloads.add([chapter], of: slug)
+        DownloadButton(status: downloads.status(of: chapter, of: link)) {
+            downloads.add([chapter], of: link)
         } cancel: {
             downloads.cancel(chapter)
         } delete: {
-            downloads.delete([chapter], of: slug)
+            downloads.delete([chapter], of: link)
         }
     }
 
-    private var savedCount: Int { (chapters ?? []).count { downloads.isSaved($0, of: slug) } }
+    private var savedCount: Int { (chapters ?? []).count { downloads.isSaved($0, of: link) } }
 
     /// Unread chapters after the place where the user is, without those already here or on the way
     private var nextToDownload: [Chapter] {
@@ -155,27 +169,29 @@ struct ChaptersView: View {
               let place = chapters.firstIndex(of: first) else { return [] }
         let read = Set(item.readChapters)
         return chapters[place...].filter {
-            !$0.isLocked && !read.contains($0.id) && !downloads.isSaved($0, of: slug) && !downloads.isWaiting($0)
+            !$0.isLocked && !read.contains($0.id) && !downloads.isSaved($0, of: link) && !downloads.isWaiting($0)
         }
     }
 
-    private func subtitle(of chapter: Chapter) -> String {
+    private func subtitle(of chapter: Chapter) -> String? {
         if chapter.isLocked, let date = chapter.opensAt {
             // the site doesn't always say when
             return date == .distantFuture ? "Paid on the site" : "Opens \(date.formatted(.dateTime.day().month().locale(.interface)))"
         }
-        return ["Volume \(chapter.volume)", chapter.name, chapter.team].compactMap(\.self).joined(separator: " · ")
+        // an issue without a number already has its name for a title
+        let name = chapter.name == chapter.title ? nil : chapter.name
+        return [chapter.volume.map { "Volume \($0)" }, name, chapter.team].compactMap(\.self).joined(separator: " · ").nonEmpty
     }
 
     private func load() async {
-        if chapters == nil { chapters = ReadingStore.chapters(of: slug) }
-        downloads.refresh(slug)
+        if chapters == nil { chapters = ReadingStore.chapters(of: link) }
+        downloads.refresh(link)
         do {
-            let fresh = try await MangaLibClient.shared.chapters(of: slug)
-            let merged = ReadingStore.merge(fresh, keeping: chapters ?? [], saved: ReadingStore.savedChapters(of: slug))
+            let fresh = try await link.site.source.chapters(of: link.slug)
+            let merged = ReadingStore.merge(fresh, keeping: chapters ?? [], saved: ReadingStore.savedChapters(of: link))
             chapters = merged
             failure = nil
-            try ReadingStore.save(merged, of: slug)
+            try ReadingStore.save(merged, of: link)
         } catch {
             if !Task.isCancelled { failure = error.localizedDescription }
         }
