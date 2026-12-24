@@ -84,7 +84,7 @@ struct BookReaderView: View {
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
                 .ignoresSafeArea()
             if let book {
-                BookPages(controller: book.controller)
+                BookPages(book: book)
                     .ignoresSafeArea()
                 if book.hasText, !areControlsVisible { margins(of: book) }
             } else if let failure {
@@ -180,6 +180,8 @@ struct BookReaderView: View {
         .controlSize(.large)
         .padding(.horizontal, Waywatch.Space.x4)
         .padding(.top, height == .compact ? Waywatch.Space.x2 : 0)
+        // a finger that has missed the button by a bit must not turn the page
+        .contentShape(.rect)
         .transition(.opacity)
     }
 
@@ -203,16 +205,15 @@ struct BookReaderView: View {
 
     private func bottomBar(of book: OpenBook) -> some View {
         VStack(spacing: Waywatch.Space.x2) {
-            if book.progress.isFinished {
-                Label("Finished", systemImage: "checkmark.circle")
-                    .font(.headline)
-                    .padding(.horizontal, Waywatch.Space.x4)
-                    .padding(.vertical, Waywatch.Space.x3)
-                    .glassEffect(glass)
-            } else if let page = book.wayBack {
-                Button("Back to Page \(page)", systemImage: "arrow.uturn.backward") { book.goBack() }
-                    .buttonStyle(.glass(glass))
+            Group {
+                if book.progress.isFinished {
+                    Button("Finished", systemImage: "checkmark.circle") { dismiss() }
+                        .accessibilityHint("Closes the book")
+                } else if let page = book.wayBack {
+                    Button("Back to Page \(page)", systemImage: "arrow.uturn.backward") { book.goBack() }
+                }
             }
+            .buttonStyle(.glass(glass))
             HStack(spacing: Waywatch.Space.x3) {
                 Text(pageTitle(in: book))
                 Slider(value: Binding { place } set: { dragged = $0 }, in: 0 ... book.progress.lastPage) { isDragging in
@@ -230,6 +231,7 @@ struct BookReaderView: View {
             .glassEffect(glass)
         }
         .padding(.horizontal, Waywatch.Space.x4)
+        .contentShape(.rect)
         .transition(.opacity)
     }
 
@@ -288,9 +290,9 @@ struct BookReaderView: View {
 
 private struct BookPages: UIViewControllerRepresentable {
 
-    let controller: UIViewController
+    let book: OpenBook
 
-    func makeUIViewController(context: Context) -> UIViewController { controller }
+    func makeUIViewController(context: Context) -> UIViewController { book.makeScreen() }
 
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
 }
