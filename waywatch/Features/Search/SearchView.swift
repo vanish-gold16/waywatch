@@ -135,11 +135,15 @@ struct SearchView: View {
         await withTaskGroup { group in
             for type in MediaType.allCases {
                 group.addTask {
+                    let answer: Answer
                     do {
-                        return (type, Answer.found(try await Catalog.search(request.text, type: type)))
+                        answer = .found(try await Catalog.search(request.text, type: type))
                     } catch {
-                        return (type, Answer.failed(error.localizedDescription))
+                        answer = .failed(error.localizedDescription)
                     }
+                    // Put together only here. With the wait in the middle of the pair, the optimizer
+                    // of Swift 6.4 loses the type, and a Release build takes every answer for movies
+                    return (type, answer)
                 }
             }
             for await (type, answer) in group where !Task.isCancelled {
