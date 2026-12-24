@@ -20,9 +20,15 @@ extension LibraryItem {
     /// Only what is really there
     fileprivate var losses: [String] {
         var losses: [String] = []
+        if score != nil { losses.append("your score") }
+        if finishedAt != nil { losses.append("the day you finished it") }
         if hasSessions { losses.append("\(logged.reduce(0) { $0 + $1.seconds }.timeSpent) of logged time") }
         if !downloads.isEmpty { losses.append("the downloads") }
-        if !readChapters.isEmpty { losses.append("the marks on read chapters") }
+        if !readChapters.isEmpty {
+            losses.append("the marks on read chapters")
+        } else if progress > 0, status != .completed {
+            losses.append("your progress")
+        }
         return losses
     }
 }
