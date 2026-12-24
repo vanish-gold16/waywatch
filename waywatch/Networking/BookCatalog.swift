@@ -13,10 +13,17 @@ struct BookCatalog: MediaSource {
     private let fantLab = FantLabClient()
     private let appleBooks = AppleBooksClient()
 
+    /// FantLab hardly knows books on work, health or science, and offers something alike instead: for
+    /// "Сила воли" a novel called "Алтарный маг. Сила воли". Then the shop is asked too
     func search(_ query: String, type: MediaType) async throws -> [Media] {
         guard query.contains(where: \.isCyrillic) else { return try await openLibrary.search(query) }
-        let books = try await fantLab.search(query)
-        return books.isEmpty ? try await appleBooks.search(query) : books
+        var books = try await fantLab.search(query)
+        if !books.contains(where: { $0.distance(from: query) == 0 }) {
+            let names = books.map(\.name.words)
+            let others = books.isEmpty ? try await appleBooks.search(query) : (try? await appleBooks.search(query)) ?? []
+            books += others.filter { !names.contains($0.name.words) }
+        }
+        return books.sorted { $0.distance(from: query) < $1.distance(from: query) }
     }
 
     func list(_ list: CatalogList, type: MediaType, page: Int) async throws -> [Media] {
@@ -40,6 +47,20 @@ struct BookCatalog: MediaSource {
         case .fantLab(let id): return try await fantLab.details(of: media, id: id)
         case .appleBooks, .file: return media
         }
+    }
+}
+
+private extension Media {
+
+    /// 0 for a book of this very name, 1 for one that begins like this, 2 for the rest. The author can be
+    /// typed as well, and a subtitle left out: "Собачье сердце (Чудовищная история)"
+    func distance(from query: String) -> Int {
+        let author = (creator ?? "").words
+        let typed = [query.words, query.words.filter { !author.contains($0) }]
+        let title = name.words
+        let short = String(name.prefix { !".,:(".contains($0) }).words
+        if typed.contains(title) || typed.contains(short) { return 0 }
+        return typed.contains { title.joined(separator: " ").hasPrefix($0.joined(separator: " ")) } ? 1 : 2
     }
 }
 

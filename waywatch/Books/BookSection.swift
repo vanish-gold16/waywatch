@@ -72,11 +72,7 @@ struct BookSection: View {
                 .contentShape(.rect)
             }
             .foregroundStyle(.primary)
-            .confirmationDialog("Delete \(file.lastPathComponent)?", isPresented: $isDeleting, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { modelContext.deleteBookFile(of: item) }
-            } message: {
-                Text("This is your own file, and the app can’t download it again. Your progress and journal stay.")
-            }
+            .fileRemovalDialog(for: item, isPresented: $isDeleting)
         } else {
             Button { isPicking = true } label: {
                 HStack {

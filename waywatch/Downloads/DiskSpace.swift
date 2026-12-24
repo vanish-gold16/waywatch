@@ -2,7 +2,7 @@
 //  DiskSpace.swift
 //  waywatch
 //
-//  How much of the phone the downloads take
+//  How much of the phone the downloads and the user's own files take
 //
 import Foundation
 
@@ -31,4 +31,8 @@ extension LibraryItem {
         if let release = releaseId { places += WatchingStore.videos(of: release) }
         return places
     }
+
+    /// Everything that takes the space. The user's own book is not one of the `downloads`: those can come again,
+    /// so they may go away without a question, and all at once
+    var files: [URL] { downloads + [bookURL].compactMap(\.self) }
 }

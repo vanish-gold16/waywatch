@@ -24,7 +24,7 @@ struct AppleBooksClient {
 
     @concurrent
     private static func media(from data: Data) async throws -> [Media] {
-        try JSONDecoder().decode(Answer.self, from: data).results.map { book in
+        let found = try JSONDecoder().decode(Answer.self, from: data).results.map { book in
             Media(
                 sourceId: BookOrigin.appleBooks(book.trackId).sourceId,
                 type: .book,
@@ -37,6 +37,14 @@ struct AppleBooksClient {
                 rating: book.rating,
                 genres: book.genres?.filter { $0 != "Books" } ?? []
             )
+        }
+        // a classic is on sale ten times over, and the earliest of the years is nearest to the real one
+        return found.reduce(into: []) { books, book in
+            if let twin = books.firstIndex(where: { $0.name.words == book.name.words && $0.creator == book.creator }) {
+                books[twin].year = [books[twin].year, book.year].compactMap(\.self).min()
+            } else {
+                books.append(book)
+            }
         }
     }
 }

@@ -109,8 +109,9 @@ struct BookReaderView: View {
             withAnimation(.snappy) { areControlsVisible.toggle() }
             signOfLife()
         }
+        // the book already knows where it goes, even when that turns out to be the same page
+        .onChange(of: book?.position) { dragged = nil }
         .onChange(of: book?.move) { _, move in
-            dragged = nil
             withAnimation(.snappy) { areControlsVisible = move?.callsForControls ?? true }
             signOfLife()
             // a crash in the middle must not take the whole evening with it

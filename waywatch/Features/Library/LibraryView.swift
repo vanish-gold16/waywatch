@@ -36,10 +36,8 @@ struct LibraryView: View {
                     BestShelf(items: items)
                     statuses
                         .padding(.horizontal, Waywatch.Space.x4)
-                    if Reading.isEnabled || Watching.isEnabled {
-                        downloads
-                            .padding(.horizontal, Waywatch.Space.x4)
-                    }
+                    downloads
+                        .padding(.horizontal, Waywatch.Space.x4)
                 }
                 .padding(.vertical, Waywatch.Space.x2)
             }
@@ -117,7 +115,7 @@ struct LibraryView: View {
         }
         .buttonStyle(.plain)
         .widgetBackground()
-        .task(id: waiting) { downloaded = await DiskSpace.size(of: items.flatMap(\.downloads)) }
+        .task(id: [waiting, BookStore.shared.version]) { downloaded = await DiskSpace.size(of: items.flatMap(\.files)) }
     }
 
     private var waiting: Int { EpisodeDownloads.shared.queue.jobs.count + ChapterDownloads.shared.queue.jobs.count }

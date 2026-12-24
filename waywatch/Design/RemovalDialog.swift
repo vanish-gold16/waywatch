@@ -2,7 +2,8 @@
 //  RemovalDialog.swift
 //  waywatch
 //
-//  Asks before a work goes away together with its journal and downloads
+//  Asks before a work goes away together with its journal and downloads, and before a file does that
+//  nobody can download again
 //
 import SwiftData
 import SwiftUI
@@ -10,6 +11,11 @@ import SwiftUI
 extension View {
     func removalDialog(for item: LibraryItem?, isPresented: Binding<Bool>) -> some View {
         modifier(RemovalDialog(item: item, isPresented: isPresented))
+    }
+
+    /// For the user's own book
+    func fileRemovalDialog(for item: LibraryItem, isPresented: Binding<Bool>) -> some View {
+        modifier(FileRemovalDialog(item: item, isPresented: isPresented))
     }
 }
 
@@ -51,6 +57,24 @@ private struct RemovalDialog: ViewModifier {
         } message: { item in
             let losses = "Along with \(item.losses.formatted(.list(type: .and).locale(.interface)))."
             Text(item.ownFile == nil ? losses : "\(losses) The app can’t download the file again.")
+        }
+    }
+}
+
+private struct FileRemovalDialog: ViewModifier {
+
+    let item: LibraryItem
+    @Binding var isPresented: Bool
+
+    @Environment(\.modelContext) private var modelContext
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            "Delete \(item.bookURL?.lastPathComponent ?? "")?", isPresented: $isPresented, titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) { modelContext.deleteBookFile(of: item) }
+        } message: {
+            Text("This is your own file, and the app can’t download it again. Your progress and journal stay.")
         }
     }
 }

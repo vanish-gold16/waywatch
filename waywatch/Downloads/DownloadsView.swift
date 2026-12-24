@@ -15,25 +15,31 @@ struct DownloadsView: View {
     @State private var sizes: [PersistentIdentifier: Int]?
 
     var body: some View {
-        let visible = items.filter { (sizes?[$0.persistentModelID] ?? 0) > 0 }
-            .sorted { sizes![$0.persistentModelID]! > sizes![$1.persistentModelID]! }
+        let visible = items.compactMap { item in sizes?[item.persistentModelID].map { (item: item, bytes: $0) } }
+            .filter { $0.bytes > 0 }
+            .sorted { $0.bytes > $1.bytes }
+        let books = visible.filter { $0.item.type == .book }
 
         List {
             QueueRow(queue: EpisodeDownloads.shared.queue, unit: "episode")
             QueueRow(queue: ChapterDownloads.shared.queue, unit: chapterUnit)
-            ForEach(visible) { item in
-                NavigationLink(value: item.media) {
-                    HStack {
-                        MediaRow(media: item.media)
-                        Spacer()
-                        Text(sizes![item.persistentModelID]!.fileSize)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
+            ForEach(visible.filter { $0.item.type != .book }, id: \.item) { item, bytes in
+                SizeRow(media: item.media, bytes: bytes)
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button("Delete", systemImage: "trash", role: .destructive) { deleteDownloads(of: item) }
                     }
+            }
+            if !books.isEmpty {
+                Section {
+                    ForEach(books, id: \.item) { BookFileRow(item: $0.item, bytes: $0.bytes) }
+                } header: {
+                    Text("Your Files")
+                } footer: {
+                    Text("Books you have added yourself. The app can’t download them again, so the backup of the phone keeps them too.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-                .swipeActions(allowsFullSwipe: false) {
-                    Button("Delete", systemImage: "trash", role: .destructive) { deleteDownloads(of: item) }
-                }
+                .listSectionSeparator(.hidden, edges: .bottom)
             }
         }
         .listStyle(.plain)
@@ -41,13 +47,20 @@ struct DownloadsView: View {
             if sizes == nil {
                 ProgressView()
             } else if visible.isEmpty, EpisodeDownloads.shared.queue.jobs.isEmpty, ChapterDownloads.shared.queue.jobs.isEmpty {
-                ContentUnavailableView("Nothing downloaded", systemImage: "arrow.down.circle",
-                                       description: Text("Chapters, issues and episodes are downloaded from their lists."))
+                ContentUnavailableView("Nothing here yet", systemImage: "arrow.down.circle", description: Text(hint))
             }
         }
         .navigationTitle("Downloads")
-        // counted again after everything that arrives
-        .task(id: [EpisodeDownloads.shared.queue.jobs.count, ChapterDownloads.shared.queue.jobs.count]) { await count() }
+        // counted again after everything that arrives, and after a book that goes away
+        .task(id: [EpisodeDownloads.shared.queue.jobs.count, ChapterDownloads.shared.queue.jobs.count, BookStore.shared.version]) {
+            await count()
+        }
+    }
+
+    private var hint: String {
+        let books = "Books of your own are added on the Library screen."
+        guard Reading.isEnabled || Watching.isEnabled else { return books }
+        return "Chapters, issues and episodes are downloaded from their lists. \(books)"
     }
 
     /// Manga and comics wait in one queue
@@ -59,7 +72,7 @@ struct DownloadsView: View {
     private func count() async {
         var sizes: [PersistentIdentifier: Int] = [:]
         for item in items {
-            let places = item.downloads
+            let places = item.files
             if !places.isEmpty { sizes[item.persistentModelID] = await DiskSpace.size(of: places) }
         }
         self.sizes = sizes
@@ -70,6 +83,42 @@ struct DownloadsView: View {
         if let link = item.readingLink { ChapterDownloads.shared.deleteAll(of: link) }
         if let release = item.releaseId { EpisodeDownloads.shared.deleteAll(of: release) }
         sizes?[item.persistentModelID] = nil
+    }
+}
+
+private struct SizeRow: View {
+
+    let media: Media
+    let bytes: Int
+
+    var body: some View {
+        NavigationLink(value: media) {
+            HStack {
+                MediaRow(media: media)
+                Spacer()
+                Text(bytes.fileSize)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+        }
+    }
+}
+
+private struct BookFileRow: View {
+
+    let item: LibraryItem
+    let bytes: Int
+
+    @State private var isDeleting = false
+
+    var body: some View {
+        SizeRow(media: item.media, bytes: bytes)
+            .swipeActions(allowsFullSwipe: false) {
+                // the red role would take the row away before the question is answered
+                Button("Delete", systemImage: "trash") { isDeleting = true }
+                    .tint(.red)
+            }
+            .fileRemovalDialog(for: item, isPresented: $isDeleting)
     }
 }
 
