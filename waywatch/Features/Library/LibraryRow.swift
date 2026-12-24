@@ -57,9 +57,10 @@ struct LibraryRow: View {
             Text(score, format: .score)
                 .font(.system(.title2, design: .rounded, weight: .bold))
         } else if item.status != .completed, item.progress > 0 {
+            let unit = item.type.unit ?? "unit"
             Text(item.unitCount.map { "\(item.progress) / \($0)" } ?? "\(item.progress)")
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("\(item.progress) \(item.type.unit ?? "unit")s finished")
+                .accessibilityLabel(item.progress == 1 ? "1 \(unit) finished" : "\(item.progress) \(unit)s finished")
         } else {
             Image(systemName: item.status.icon)
                 .foregroundStyle(item.status.color)
