@@ -55,7 +55,7 @@ final class VideoStore {
         place.episode.map { file.lastPathComponent.hasPrefix($0 + " ") } ?? true
     }
 
-    /// A moment from the movie, for one that no catalog has a poster of. A screen asks for an address
+    /// A moment from the movie or the show, for one that no catalog has a poster of. A screen asks for an address
     /// only once, so there is none until there is a picture, and the next picture gets another one
     func cover(of work: String) -> URL? { files(of: work).first { $0.pathExtension == Self.picture } }
 
@@ -73,8 +73,10 @@ final class VideoStore {
 
         delete(videos(of: place.work).filter { Self.isFile($0, of: place) }, of: place)
         try FileManager.default.moveItem(at: file, to: folder.appending(path: Self.name(name, of: place.episode)))
-        if place.episode == nil, let picture {
-            if let cover = cover(of: place.work) { try? FileManager.default.removeItem(at: cover) }
+        // a show keeps the one from its first file, or it would look different after every episode
+        let cover = cover(of: place.work)
+        if let picture, place.episode == nil || cover == nil {
+            if let cover { try? FileManager.default.removeItem(at: cover) }
             try? picture.write(to: folder.appending(path: UUID().uuidString).appendingPathExtension(Self.picture))
         }
         version += 1

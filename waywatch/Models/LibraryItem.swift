@@ -98,8 +98,8 @@ class LibraryItem {
     private var ownCover: URL? {
         switch type {
         case .book: BookStore.cover(of: sourceId)
-        case .movie: VideoStore.shared.cover(of: Media(sourceId: sourceId, type: type, name: name).id)
-        case .show, .anime, .manga, .comic, .game, .album: nil
+        case .movie, .show, .anime: VideoStore.shared.cover(of: Media(sourceId: sourceId, type: type, name: name).id)
+        case .manga, .comic, .game, .album: nil
         }
     }
 
