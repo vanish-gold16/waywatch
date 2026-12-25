@@ -16,6 +16,7 @@ final class Player: NSObject {
 
     private let player = AVPlayer()
     private let buttons = PlayerButtons.Model()
+    private var choice: UIView?
     /// nil while the player is closed
     private var sitting: Sitting?
     private var controller: AVPlayerViewController?
@@ -26,9 +27,16 @@ final class Player: NSObject {
     /// Several sound tracks in one file, nil until the usual one is picked
     private var sounds: AVMediaSelectionGroup?
     private var heard: AVMediaSelectionOption?
+    /// From the file or added to it, nil when there are none
+    private var subtitles: AVMediaSelectionGroup?
     /// Whether the system shows subtitles, nil until the added ones are on
     private var captions: MACaptionAppearanceDisplayType?
     private static let hidesSubtitlesKey = "hidesSubtitles"
+    private static let subtitleLanguageKey = "subtitleLanguage"
+    private var started = Date.distantPast
+    /// The system is still choosing by itself then. It writes down what the user picks with a delay, and with
+    /// a new video goes back to what is written: a choice made right before the next episode would be lost
+    private var isStarting: Bool { started.timeIntervalSinceNow > -2 }
     /// The video with the added subtitles in it, for as long as it is on
     private var copy: URL? {
         didSet { if let oldValue { try? FileManager.default.removeItem(at: oldValue) } }
@@ -81,6 +89,7 @@ final class Player: NSObject {
         controller?.player = nil
         controller = nil
         self.sitting = nil
+        buttons.sitting = nil
         isInPicture = false
         AVAudioSession.stopWatching()
     }
@@ -91,8 +100,8 @@ final class Player: NSObject {
     private func play() {
         guard let sitting else { return }
         if captions != nil { keepSubtitles() }
-        buttons.hasPrevious = sitting.previous != nil
-        buttons.hasNext = sitting.next != nil
+        buttons.sitting = sitting
+        buttons.episode = sitting.episode
         buttons.offer = nil
         buttons.failure = nil
         stopCopying()
@@ -129,60 +138,19 @@ final class Player: NSObject {
 
     private func start(_ url: URL, isCopy: Bool = false) {
         guard let sitting else { return }
-        let episode = sitting.episode
         let video = AVPlayerItem(asset: AVURLAsset(url: url, options: [AVURLAssetHTTPUserAgentKey: Guest.usualName]))
-        let name = sitting.item.name
-        video.externalMetadata = sitting.item.type == .movie ? [Self.metadata(.commonIdentifierTitle, name)] : [
-            Self.metadata(.commonIdentifierTitle, [episode.title, episode.name].compactMap(\.self).joined(separator: " · ")),
-            Self.metadata(.iTunesMetadataTrackSubTitle, name),
-        ]
+        describe(video)
         player.replaceCurrentItem(with: video)
         copy = isCopy ? url : nil
+        started = .now
         if sitting.second > 0 { player.seek(to: CMTime(seconds: sitting.second, preferredTimescale: 600)) }
         player.play()
         sounds = nil
         heard = nil
+        subtitles = nil
         captions = nil
-        Task { await pickSound(for: video) }
-    }
-
-    /// The system begins every video with the language of the phone, and forgets what was picked instead
-    private func pickSound(for video: AVPlayerItem) async {
-        guard let sounds = try? await video.asset.loadMediaSelectionGroup(for: .audible), sounds.options.count > 1,
-              let sitting, video === player.currentItem else { return }
-        let names = sounds.names
-        if let index = sitting.sounds.lazy.compactMap(names.firstIndex).first { video.select(sounds.options[index], in: sounds) }
-        self.sounds = sounds
-    }
-
-    /// The system picks by itself while the video is loading, so only what changes later was picked by the user
-    private func rememberSound() {
-        guard let sounds, let option = player.currentItem?.currentMediaSelection.selectedMediaOption(in: sounds) else { return }
-        if let heard, heard != option, let index = sounds.options.firstIndex(of: option) {
-            sitting?.choose(sound: sounds.names[index], language: option.englishName)
-        }
-        heard = option
-    }
-
-    /// Whoever has added subtitles wants to see them, until Off is picked in the menu. The system remembers
-    /// only the language: with every player it goes back to showing them when the sound is a foreign one
-    private func keepSubtitles() {
-        guard copy != nil else { return }
-        let type = MACaptionAppearanceGetDisplayType(.user), defaults = UserDefaults.standard
-        if type == .automatic {
-            MACaptionAppearanceSetDisplayType(.user, defaults.bool(forKey: Self.hidesSubtitlesKey) ? .forcedOnly : .alwaysOn)
-        } else if let captions, captions != type {
-            defaults.set(type == .forcedOnly, forKey: Self.hidesSubtitlesKey)
-        }
-        captions = type
-    }
-
-    private static func metadata(_ identifier: AVMetadataIdentifier, _ text: String) -> AVMetadataItem {
-        let item = AVMutableMetadataItem()
-        item.identifier = identifier
-        item.value = text as NSString
-        item.extendedLanguageTag = "und"
-        return item
+        showTracks()
+        Task { await findTracks(in: video) }
     }
 
     private func observe() {
@@ -211,11 +179,23 @@ final class Player: NSObject {
                 play()
             }
             .store(in: &observers)
+        NotificationCenter.default.publisher(for: AVPlayerItem.mediaSelectionDidChangeNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.keepSubtitles()
+                self?.keepLanguage()
+                self?.showTracks()
+            }
+            .store(in: &observers)
         // the system controls don't say when they come and go, but the status bar does it with them
         Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
             .map { [weak self] _ in self?.controller?.prefersStatusBarHidden == false }
             .removeDuplicates()
-            .sink { [weak self] in self?.buttons.areControlsShown = $0 }
+            .sink { [weak self] in
+                self?.buttons.areControlsShown = $0
+                // without them the touches are for the video
+                self?.choice?.isUserInteractionEnabled = $0
+            }
             .store(in: &observers)
     }
 
@@ -231,11 +211,133 @@ final class Player: NSObject {
         updateOffer()
     }
 
+    // MARK: - What the system says about the video
+
+    /// On the screen, where the episode has its own place, and with the phone locked
+    private func describe(_ video: AVPlayerItem) {
+        guard let sitting else { return }
+        let item = sitting.item, episode = sitting.episode
+        var facts = [Self.metadata(.commonIdentifierTitle, item.name as NSString)]
+        if item.type != .movie {
+            let name = [episode.title, sitting.name(of: episode)].compactMap(\.self).joined(separator: " · ")
+            facts.append(Self.metadata(.commonIdentifierArtist, name as NSString))
+        }
+        video.externalMetadata = facts
+        guard let poster = item.media.poster else { return }
+        Task {
+            // without it the system takes the picture that is inside the file
+            guard let (data, _) = try? await URLSession.shared.data(from: poster),
+                  let picture = UIImage(data: data)?.jpegData(compressionQuality: 0.9) else { return }
+            video.externalMetadata = facts + [Self.metadata(.commonIdentifierArtwork, picture as NSData)]
+        }
+    }
+
+    private static func metadata(_ identifier: AVMetadataIdentifier, _ value: NSCopying & NSObjectProtocol) -> AVMetadataItem {
+        let item = AVMutableMetadataItem()
+        item.identifier = identifier
+        item.value = value
+        if value is NSData { item.dataType = kCMMetadataBaseDataType_JPEG as String }
+        item.extendedLanguageTag = "und"
+        return item
+    }
+
+    // MARK: - Sound and subtitles
+
+    /// The system begins every video with the language of the phone, and forgets what was picked instead
+    private func findTracks(in video: AVPlayerItem) async {
+        let sounds = try? await video.asset.loadMediaSelectionGroup(for: .audible)
+        let subtitles = try? await video.asset.loadMediaSelectionGroup(for: .legible)
+        guard let sitting, video === player.currentItem else { return }
+        if let sounds, sounds.choices.count > 1 {
+            let names = sounds.names
+            if let index = sitting.sounds.lazy.compactMap(names.firstIndex).first { video.select(sounds.choices[index], in: sounds) }
+            self.sounds = sounds
+        }
+        if let subtitles, !subtitles.choices.isEmpty {
+            self.subtitles = subtitles
+            keepLanguage()
+        }
+        showTracks()
+    }
+
+    /// What there is to choose from, and what is on, whoever has picked it: the system controls have the same lists
+    private func showTracks() {
+        let picked = player.currentItem?.currentMediaSelection
+        let place = { (group: AVMediaSelectionGroup?) in
+            group.flatMap { group in picked?.selectedMediaOption(in: group).flatMap(group.choices.firstIndex) }
+        }
+        buttons.sounds = sounds?.names ?? []
+        buttons.sound = place(sounds)
+        buttons.subtitles = subtitles?.names ?? []
+        buttons.subtitle = place(subtitles)
+    }
+
+    private func choose(sound index: Int) {
+        guard let sounds else { return }
+        // otherwise it would look like the choice of the system
+        heard = heard ?? player.currentItem?.currentMediaSelection.selectedMediaOption(in: sounds)
+        player.currentItem?.select(sounds.choices[index], in: sounds)
+        rememberSound()
+    }
+
+    /// The same that the system controls do, so the next episode begins with it too. nil switches them off
+    private func choose(subtitle index: Int?) {
+        guard let subtitles else { return }
+        let option = index.map { subtitles.choices[$0] }
+        player.currentItem?.select(option, in: subtitles)
+        if let language = option?.extendedLanguageTag { MACaptionAppearanceAddSelectedLanguage(.user, language as CFString) }
+        MACaptionAppearanceSetDisplayType(.user, option == nil ? .forcedOnly : .alwaysOn)
+        if copy != nil {
+            captions = option == nil ? .forcedOnly : .alwaysOn
+            UserDefaults.standard.set(option == nil, forKey: Self.hidesSubtitlesKey)
+            if let language = option?.extendedLanguageTag { UserDefaults.standard.set(language, forKey: Self.subtitleLanguageKey) }
+        }
+    }
+
+    /// The system picks by itself while the video is loading, so only what changes later was picked by the user
+    private func rememberSound() {
+        guard let sounds, let option = player.currentItem?.currentMediaSelection.selectedMediaOption(in: sounds) else { return }
+        if let heard, heard != option, let index = sounds.choices.firstIndex(of: option) {
+            sitting?.choose(sound: sounds.names[index], language: option.englishName)
+        }
+        heard = option
+    }
+
+    /// Whoever has added subtitles wants to see them, until Off is picked in the menu. The system remembers
+    /// only the language: with every player it goes back to showing them when the sound is a foreign one
+    private func keepSubtitles() {
+        guard copy != nil else { return }
+        let type = MACaptionAppearanceGetDisplayType(.user), defaults = UserDefaults.standard
+        let usual: MACaptionAppearanceDisplayType = defaults.bool(forKey: Self.hidesSubtitlesKey) ? .forcedOnly : .alwaysOn
+        if type == .automatic || isStarting && type != usual {
+            MACaptionAppearanceSetDisplayType(.user, usual)
+            captions = usual
+        } else {
+            if let captions, captions != type { defaults.set(type == .forcedOnly, forKey: Self.hidesSubtitlesKey) }
+            captions = type
+        }
+    }
+
+    /// The same for the language, whichever menu it was picked in
+    private func keepLanguage() {
+        guard copy != nil, let subtitles, let video = player.currentItem,
+              let option = video.currentMediaSelection.selectedMediaOption(in: subtitles) else { return }
+        let defaults = UserDefaults.standard
+        if !isStarting {
+            defaults.set(option.extendedLanguageTag, forKey: Self.subtitleLanguageKey)
+        } else if let usual = defaults.string(forKey: Self.subtitleLanguageKey),
+                  let best = AVMediaSelectionGroup.mediaSelectionOptions(
+                      from: subtitles.choices, filteredAndSortedAccordingToPreferredLanguages: [usual]).first, best != option {
+            video.select(best, in: subtitles)
+            MACaptionAppearanceAddSelectedLanguage(.user, usual as CFString)
+        }
+    }
+
     // MARK: - Buttons over the picture
 
     private func updateOffer() {
         guard let sitting else { return }
-        let offer: PlayerButtons.Action? = if let opening = sitting.episode.opening,
+        let offer: PlayerButtons.Offer? = if let opening = sitting.episode.opening,
                                               sitting.second >= opening.start, sitting.second < opening.end - 3 {
             .skipOpening
         } else if sitting.isAtEnd, sitting.following != nil {
@@ -249,14 +351,19 @@ final class Player: NSObject {
     private func perform(_ action: PlayerButtons.Action) {
         guard let sitting else { return }
         switch action {
-        case .skipOpening:
+        case .take(.skipOpening):
             guard let end = sitting.episode.opening?.end else { return }
             player.seek(to: CMTime(seconds: end, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .positiveInfinity)
             buttons.offer = nil
-        case .previousEpisode, .nextEpisode:
-            guard let episode = action == .nextEpisode ? sitting.next : sitting.previous else { return }
+        case .take(.nextEpisode):
+            if let next = sitting.next { perform(.start(next)) }
+        case .start(let episode):
             sitting.start(episode)
             play()
+        case .hear(let index):
+            choose(sound: index)
+        case .read(let index):
+            choose(subtitle: index)
         }
     }
 
@@ -271,35 +378,58 @@ final class Player: NSObject {
             width,
             line.widthAnchor.constraint(lessThanOrEqualTo: controller.view.widthAnchor, constant: -40),
             line.centerXAnchor.constraint(equalTo: controller.view.centerXAnchor),
-            // above the timeline
+            // above the title and the timeline
             line.bottomAnchor.constraint(equalTo: controller.view.safeAreaLayoutGuide.bottomAnchor, constant: -112),
         ])
         // two views, because one would catch the touches between them
-        for side in HorizontalEdge.allCases {
-            let host = UIHostingController(rootView: PlayerButtons(side: side, model: buttons))
-            host.view.backgroundColor = .clear
-            host.sizingOptions = .intrinsicContentSize
-            host.view.translatesAutoresizingMaskIntoConstraints = false
-            controller.addChild(host)
-            controller.view.addSubview(host.view)
-            NSLayoutConstraint.activate([
-                side == .leading
-                    ? host.view.leadingAnchor.constraint(equalTo: line.leadingAnchor)
-                    : host.view.trailingAnchor.constraint(equalTo: line.trailingAnchor),
-                host.view.bottomAnchor.constraint(equalTo: line.bottomAnchor),
-            ])
-            host.didMove(toParent: controller)
+        let choice = host(PlayerChoice(model: buttons), in: controller)
+        let offer = host(PlayerOffer(model: buttons), in: controller)
+        self.choice = choice
+        NSLayoutConstraint.activate([
+            choice.leadingAnchor.constraint(equalTo: line.leadingAnchor),
+            offer.trailingAnchor.constraint(equalTo: line.trailingAnchor),
+        ])
+        // upright they are one above the other, and the offer stays where it is when the rest goes away
+        let upright = [choice.trailingAnchor.constraint(equalTo: line.trailingAnchor),
+                       choice.bottomAnchor.constraint(equalTo: line.bottomAnchor),
+                       offer.bottomAnchor.constraint(equalTo: line.bottomAnchor, constant: -112)]
+        // on its side there is room for both, but the big buttons are in the middle, and on a small phone right above
+        let wide = [choice.trailingAnchor.constraint(equalTo: controller.view.centerXAnchor, constant: -52),
+                    choice.bottomAnchor.constraint(equalTo: line.bottomAnchor, constant: 14),
+                    offer.bottomAnchor.constraint(equalTo: line.bottomAnchor)]
+        let arrange = { (controller: AVPlayerViewController) in
+            let isWide = controller.traitCollection.verticalSizeClass == .compact
+            NSLayoutConstraint.deactivate(isWide ? upright : wide)
+            NSLayoutConstraint.activate(isWide ? wide : upright)
         }
+        arrange(controller)
+        controller.registerForTraitChanges([UITraitVerticalSizeClass.self]) { (controller: AVPlayerViewController, _) in arrange(controller) }
+    }
+
+    private func host(_ buttons: some View, in controller: AVPlayerViewController) -> UIView {
+        let host = UIHostingController(rootView: buttons)
+        host.view.backgroundColor = .clear
+        host.sizingOptions = .intrinsicContentSize
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        controller.addChild(host)
+        controller.view.addSubview(host.view)
+        host.didMove(toParent: controller)
+        return host.view
     }
 }
 
-// MARK: - Sound tracks
+// MARK: - Tracks
 
 private extension AVMediaSelectionGroup {
+    /// Signs and foreign words are not for choosing: the system shows them when the rest of the subtitles is off
+    var choices: [AVMediaSelectionOption] {
+        Self.mediaSelectionOptions(from: options, withoutMediaCharacteristics: [.containsOnlyForcedSubtitles])
+    }
+
     /// "Russian", "Russian 2", "English": two translations into one language are often called the same
     var names: [String] {
         var counts: [String: Int] = [:]
-        return options.map { option in
+        return choices.map { option in
             let name = option.englishName, count = counts[name, default: 0] + 1
             counts[name] = count
             return count == 1 ? name : "\(name) \(count)"
@@ -372,15 +502,23 @@ extension UIApplication {
 
 // MARK: - View
 
-struct PlayerButtons: View {
+enum PlayerButtons {
 
     enum Action {
-        case skipOpening, previousEpisode, nextEpisode
+        case take(Offer)
+        case start(Episode)
+        /// Places in the lists of the model
+        case hear(Int)
+        case read(Int?)
+    }
+
+    /// What makes sense only for a while
+    enum Offer {
+        case skipOpening, nextEpisode
 
         var title: String {
             switch self {
             case .skipOpening: "Skip Opening"
-            case .previousEpisode: "Previous Episode"
             case .nextEpisode: "Next Episode"
             }
         }
@@ -388,7 +526,6 @@ struct PlayerButtons: View {
         var icon: String {
             switch self {
             case .skipOpening: "forward.fill"
-            case .previousEpisode: "backward.end.fill"
             case .nextEpisode: "forward.end.fill"
             }
         }
@@ -396,34 +533,32 @@ struct PlayerButtons: View {
 
     @Observable
     final class Model {
-        var hasPrevious = false
-        var hasNext = false
-        /// The ones of the system. The buttons for other episodes come and go with them
+        var sitting: Sitting?
+        /// The sitting doesn't tell when it changes
+        var episode: Episode?
+        /// Names, and the place of the one that is on
+        var sounds: [String] = []
+        var sound: Int?
+        var subtitles: [String] = []
+        var subtitle: Int?
+        /// The ones of the system. The buttons that choose come and go with them
         var areControlsShown = false
         /// Stays without them too, for as long as it makes sense
-        var offer: Action?
+        var offer: Offer?
         var failure: String?
         @ObservationIgnored var perform: (Action) -> Void = { _ in }
     }
+}
 
-    /// The other episodes are on one side, what is offered on the other, so nothing moves under the finger
-    let side: HorizontalEdge
-    let model: Model
+/// Which episode, and with what sound and subtitles
+private struct PlayerChoice: View {
+
+    let model: PlayerButtons.Model
+
+    @Environment(\.verticalSizeClass) private var height
+    @State private var isChoosing = false
 
     var body: some View {
-        Group {
-            switch side {
-            case .leading: episodes
-            case .trailing: offer
-            }
-        }
-        .buttonStyle(.glass)
-        .controlSize(.large)
-        // the video is dark whatever the theme is
-        .environment(\.colorScheme, .dark)
-    }
-
-    private var episodes: some View {
         VStack(alignment: .leading) {
             if let failure = model.failure {
                 Label(failure, systemImage: "exclamationmark.triangle")
@@ -433,26 +568,70 @@ struct PlayerButtons: View {
                     .padding(Waywatch.Space.x3)
                     .glassEffect(in: .rect(cornerRadius: Waywatch.Space.x6))
             }
-            if model.areControlsShown {
-                HStack {
-                    if model.hasPrevious { button(for: .previousEpisode) }
-                    if model.hasNext { button(for: .nextEpisode) }
+            Group {
+                if let sitting = model.sitting, let episode = model.episode, sitting.item.type != .movie {
+                    EpisodeBar(sitting: sitting, episode: episode, isChoosing: $isChoosing) { model.perform(.start($0)) }
                 }
-                .labelStyle(.iconOnly)
-                .buttonBorderShape(.circle)
+                // on its side the phone has room for them among the system controls, upright they are hidden in a menu there
+                if height != .compact, model.sounds.count > 1 || !model.subtitles.isEmpty { tracks }
+            }
+            // not taken away: an open list would go with them
+            .opacity(model.areControlsShown ? 1 : 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(.snappy, value: model.areControlsShown)
+        .onThePicture()
+    }
+
+    private var tracks: some View {
+        HStack {
+            if model.sounds.count > 1 {
+                Menu {
+                    Picker("Sound", selection: Binding { model.sound } set: { if let index = $0 { model.perform(.hear(index)) } }) {
+                        ForEach(Array(model.sounds.enumerated()), id: \.offset) { Text($1).tag(Int?($0)) }
+                    }
+                } label: {
+                    Label(model.sound.map { model.sounds[$0] } ?? "Sound", systemImage: "waveform")
+                }
+                .accessibilityLabel("Sound")
+            }
+            if !model.subtitles.isEmpty {
+                Menu {
+                    Picker("Subtitles", selection: Binding { model.subtitle } set: { model.perform(.read($0)) }) {
+                        Text("Off").tag(Int?.none)
+                        ForEach(Array(model.subtitles.enumerated()), id: \.offset) { Text($1).tag(Int?($0)) }
+                    }
+                } label: {
+                    Label(model.subtitle.map { model.subtitles[$0] } ?? "Off", systemImage: "captions.bubble")
+                }
+                .accessibilityLabel("Subtitles")
             }
         }
-        .animation(.snappy, value: model.areControlsShown)
+        .menuOrder(.fixed)
+        .lineLimit(1)
     }
+}
 
-    private var offer: some View {
+private struct PlayerOffer: View {
+
+    let model: PlayerButtons.Model
+
+    var body: some View {
         ZStack {
-            if let offer = model.offer { button(for: offer) }
+            if let offer = model.offer {
+                Button(offer.title, systemImage: offer.icon) { model.perform(.take(offer)) }
+            }
         }
         .animation(.snappy, value: model.offer)
+        .onThePicture()
     }
+}
 
-    private func button(for action: Action) -> some View {
-        Button(action.title, systemImage: action.icon) { model.perform(action) }
+private extension View {
+    func onThePicture() -> some View {
+        buttonStyle(.glass)
+            .controlSize(.large)
+            // the video is dark whatever the theme is
+            .environment(\.colorScheme, .dark)
     }
 }

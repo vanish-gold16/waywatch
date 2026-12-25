@@ -55,6 +55,16 @@ struct TMDBClient: MediaSource {
         return lengths.isEmpty ? last.runtime?.nonZero : lengths[lengths.count / 2]
     }
 
+    /// By the numbers in the season. One that has no name yet is called "Episode 7" there
+    func episodeNames(ofSeason season: Int, of show: Int) async throws -> [Int: String] {
+        let answer: Season = try await HTTP.load(request("tv/\(show)/season/\(season)"))
+        return answer.episodes.reduce(into: [:]) { names, episode in
+            guard let number = episode.episodeNumber, let name = episode.name?.nonEmpty,
+                  name.wholeMatch(of: /Episode \d+/) == nil else { return }
+            names[number] = name
+        }
+    }
+
     private func path(for type: MediaType) -> String { type == .movie ? "movie" : "tv" }
 
     private func request(_ path: String, query: [URLQueryItem] = []) -> URLRequest {
@@ -124,6 +134,8 @@ private extension TMDBClient {
 
         struct Episode: Decodable {
             let seasonNumber: Int
+            let episodeNumber: Int?
+            let name: String?
             let runtime: Int?
         }
     }

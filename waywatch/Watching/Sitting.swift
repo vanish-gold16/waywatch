@@ -58,6 +58,9 @@ final class Sitting {
 
     // MARK: - Episodes
 
+    /// The site says it, and for the user's own files the catalog
+    func name(of episode: Episode) -> String? { episode.name ?? EpisodeNames.shared.name(of: episode, in: item.media.id) }
+
     var next: Episode? { episodes.firstIndex(of: episode).flatMap { episodes.dropFirst($0 + 1).first } }
     var previous: Episode? { episodes.firstIndex(of: episode).flatMap { episodes.prefix($0).last } }
 

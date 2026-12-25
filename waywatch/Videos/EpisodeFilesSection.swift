@@ -38,6 +38,8 @@ struct EpisodeFilesSection: View {
                         Label("Episodes", systemImage: "list.bullet")
                     }
                 }
+                // for the player, which may be opened without a connection
+                .task(id: episodes.count) { await EpisodeNames.shared.learn(episodes, of: item.media) }
             }
             if imports.failure(of: item.media.id) != nil { DownloadFailure(queue: imports.queue) }
             Button("Add Video Files", systemImage: "doc.badge.plus") { isPicking = true }

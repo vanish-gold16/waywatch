@@ -82,9 +82,6 @@ final class EmbeddedPlayer: NSObject {
 
     // MARK: - Episodes and translations
 
-    var next: Episode? { sitting.next }
-    var previous: Episode? { sitting.previous }
-
     func play(_ episode: Episode) {
         sitting.start(episode)
         load()
@@ -206,6 +203,8 @@ struct EmbeddedPlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var height
 
+    @State private var isChoosing = false
+
     var body: some View {
         // on its side, the phone shows nothing but the video
         let isWide = height == .compact
@@ -270,15 +269,12 @@ struct EmbeddedPlayerView: View {
     private var details: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: Waywatch.Space.x1) {
-                    Text(player.episode.title)
-                        .font(.headline)
-                    if let name = player.episode.name {
-                        Text(name)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                EpisodeBar(sitting: player.sitting, episode: player.episode, isChoosing: $isChoosing) { player.play($0) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .tint(.primary)
+                    // otherwise the line below begins under the name of the episode
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 if let translations = player.translations, let translation = player.translation {
                     Picker("Translation", selection: Binding { translation } set: { player.choose($0) }) {
                         Section("Dubbed") {
@@ -289,14 +285,8 @@ struct EmbeddedPlayerView: View {
                         }
                     }
                 } else if player.translations == nil {
-                    // keeps the buttons below where they are while the next episode is loading
+                    // keeps its place while the next episode is loading
                     LabeledContent("Translation") {}
-                }
-                if let next = player.next {
-                    Button("Next Episode", systemImage: "forward.end.fill") { player.play(next) }
-                }
-                if let previous = player.previous {
-                    Button("Previous Episode", systemImage: "backward.end.fill") { player.play(previous) }
                 }
             } footer: {
                 Text("The video and the adverts before it come from Kodik.")
