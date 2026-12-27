@@ -30,6 +30,8 @@ class LibraryItem {
     /// remembers, or for works that got here before the app started to ask
     var startedAt: Date? = nil
     var finishedAt: Date? = nil
+    /// When the user last went on with the work without a sitting: put it in progress, or typed the progress in
+    var resumedAt: Date? = nil
 
     /// The user's marks in the order of `ScoreCard.criteria`; empty until rated
     var marks: [Int] = []
@@ -115,13 +117,22 @@ class LibraryItem {
             finishedAt = nil
         }
         if newStatus == .progress, startedAt == nil { startedAt = date }
-        if newStatus == .planned { startedAt = nil }
+        if newStatus == .progress, status != .progress { resume(on: date) }
+        if newStatus == .planned {
+            startedAt = nil
+            resumedAt = nil
+        }
         let isFinishing = newStatus == .completed && status != .completed
         status = newStatus
         if isFinishing {
             moveBookmark()
             rewindMovie()
         }
+    }
+
+    /// An evening from the past doesn't hide what was done after it
+    fileprivate func resume(on date: Date = .now) {
+        resumedAt = max(resumedAt ?? date, date)
     }
 }
 
@@ -226,6 +237,7 @@ extension ModelContext {
         // the field writes the same number again when it is only looked at
         guard item.progress != max(0, progress) else { return }
         item.progress = max(0, progress)
+        item.resume()
         item.moveBookmark()
         saveNow()
     }

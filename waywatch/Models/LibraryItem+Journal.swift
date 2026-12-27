@@ -45,6 +45,13 @@ extension LibraryItem {
     var secondsSpent: Int { (logged + unlogged).reduce(0) { $0 + $1.seconds } }
 
     var hasSessions: Bool { sessions?.isEmpty == false }
+
+    /// When the user was last busy with the work. A sitting counts by its beginning: one logged by hand gets
+    /// the moment of logging for it, and would end in the future
+    var lastActiveAt: Date {
+        let dates = (sessions ?? []).map(\.date) + [startedAt, resumedAt].compactMap(\.self)
+        return dates.max() ?? addedAt
+    }
 }
 
 extension LibraryItem {

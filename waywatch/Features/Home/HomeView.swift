@@ -21,7 +21,7 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Waywatch.Space.x6) {
                     surpriseButton
-                    LibraryShelf(title: "Continue", items: items(with: .progress))
+                    LibraryShelf(title: "Continue", items: started)
                     LibraryShelf(title: "Up Next", items: items(with: .planned))
                     ForEach(filter.map { [$0] } ?? MediaType.allCases) { type in
                         CatalogShelf(list: .popular, type: type, refresh: refresh)
@@ -53,6 +53,15 @@ struct HomeView: View {
         .buttonStyle(.glassProminent)
         .controlSize(.large)
         .padding(.horizontal, Waywatch.Space.x4)
+    }
+
+    /// What the user was busy with last goes first
+    private var started: [LibraryItem] {
+        items(with: .progress)
+            // a work can have hundreds of sittings, so each one is asked only once
+            .map { (item: $0, date: $0.lastActiveAt) }
+            .sorted { $0.date > $1.date }
+            .map(\.item)
     }
 
     private func items(with status: LibraryStatus) -> [LibraryItem] {
