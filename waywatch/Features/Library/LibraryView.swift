@@ -247,7 +247,7 @@ private struct BestShelf: View {
     private static let coverHeight: CGFloat = 165
 
     var body: some View {
-        let best = RankedView.rank(items).prefix(Self.count)
+        let best = Ranking(items).entries.prefix(Self.count)
         VStack(alignment: .leading, spacing: Waywatch.Space.x2) {
             NavigationLink(value: LibraryDestination.ranking) {
                 HStack(spacing: Waywatch.Space.x1) {
@@ -269,8 +269,8 @@ private struct BestShelf: View {
             } else {
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: Waywatch.Space.x3) {
-                        ForEach(best, id: \.item) { place, item in
-                            NavigationLink(value: item.media) { cover(for: item, place: place) }
+                        ForEach(best) { entry in
+                            NavigationLink(value: entry.item.media) { cover(for: entry.item, place: entry.place) }
                                 .buttonStyle(.plain)
                         }
                     }

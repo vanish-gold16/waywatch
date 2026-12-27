@@ -35,6 +35,8 @@ class LibraryItem {
 
     /// The user's marks in the order of `ScoreCard.criteria`; empty until rated
     var marks: [Int] = []
+    /// The place among the works with the same score, once the user has put them in order, see `Ranking`
+    var rankOrder: Int? = nil
 
     /// Episodes, chapters or issues behind the user
     var progress: Int = 0
@@ -108,6 +110,9 @@ class LibraryItem {
     /// The user's score out of 100
     var score: Double? { ScoreCard.total(of: marks) }
 
+    /// The number on the screen. The formatter takes a half to the even side, so 72.5 is shown as 72
+    var shownScore: Int? { score.map { Int($0.rounded(.toNearestOrEven)) } }
+
     /// Keeps the dates and the progress in step with the status
     func move(to newStatus: LibraryStatus, on date: Date = .now) {
         if newStatus == .completed {
@@ -173,7 +178,10 @@ extension ModelContext {
     /// A score means the work is finished, unless the user has said otherwise
     func setMarks(_ marks: [Int], of media: Media) {
         if let item = libraryItem(for: media) {
+            let oldScore = item.shownScore
             item.marks = marks
+            // that place was among the works with the old score
+            if item.shownScore != oldScore { item.rankOrder = nil }
             if item.status == .planned { item.move(to: .completed) }
         } else {
             let item = LibraryItem(from: media)
