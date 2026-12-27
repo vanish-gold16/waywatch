@@ -30,7 +30,8 @@ class LibraryItem {
     /// remembers, or for works that got here before the app started to ask
     var startedAt: Date? = nil
     var finishedAt: Date? = nil
-    /// When the user last went on with the work without a sitting: put it in progress, or typed the progress in
+    /// When the user last went on with the work without a sitting: put it in progress, typed the progress in,
+    /// or marked a chapter or an episode
     var resumedAt: Date? = nil
 
     /// The user's marks in the order of `ScoreCard.criteria`; empty until rated
@@ -136,7 +137,7 @@ class LibraryItem {
     }
 
     /// An evening from the past doesn't hide what was done after it
-    fileprivate func resume(on date: Date = .now) {
+    func resume(on date: Date = .now) {
         resumedAt = max(resumedAt ?? date, date)
     }
 }

@@ -83,6 +83,8 @@ extension ModelContext {
 
     /// Marks by hand: they move the progress but take no time
     func setWatched(_ units: Int, of item: LibraryItem) {
+        // a mark taken off comes here as a smaller number
+        if units > item.progress { item.resume() }
         item.progress = units
         if units > 0, item.status == .planned { item.move(to: .progress) }
         saveNow()
