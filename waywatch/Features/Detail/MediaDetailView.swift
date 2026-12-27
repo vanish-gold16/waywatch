@@ -24,8 +24,9 @@ struct MediaDetailView: View {
     @State private var reading: ReadingStart?
     @State private var isReadingBook = false
     @State private var isPickingEpisodes = false
-    /// The user's files have turned out to be of another work, and the screen turns into its screen
+    /// The record or its files have turned out to be of another work, and the screen turns into its screen
     @State private var successor: Media?
+    @State private var pair: Merge?
 
     init(media: Media) {
         self.media = media
@@ -36,12 +37,13 @@ struct MediaDetailView: View {
     private var item: LibraryItem? { sameId.first { $0.type == media.type } }
 
     var body: some View {
-        if let successor { MediaDetailView(media: successor) } else { content }
+        if let next = successor ?? Successors.shared[media] { MediaDetailView(media: next) } else { content }
     }
 
     private var content: some View {
         List {
             header
+            TwinSection(media: media, item: item, pair: $pair, onLink: turn)
             if let item, Reading.isAvailable(for: media.type), let site = ReadingSite(for: media.type) {
                 ReadingSection(item: item, site: site, isLinking: $isLinking, start: $reading)
             }
@@ -49,13 +51,13 @@ struct MediaDetailView: View {
                 WatchingSection(item: item, isLinking: $isLinking)
             }
             if let item, media.type == .book {
-                BookSection(item: item, isReading: $isReadingBook)
+                BookSection(item: item, isReading: $isReadingBook, isLinking: $isLinking)
             }
             if let item, media.type == .movie {
                 VideoSection(item: item, isLinking: $isLinking)
             }
             if let item, media.type.hasEpisodes {
-                EpisodeFilesSection(item: item, isPicking: $isPickingEpisodes) { successor = $0 }
+                EpisodeFilesSection(item: item, isPicking: $isPickingEpisodes, onMove: turn)
             }
             if let item {
                 ProgressSection(item: item, isLogging: $isLogging)
@@ -101,19 +103,24 @@ struct MediaDetailView: View {
             if let item {
                 if let site = ReadingSite(for: media.type) {
                     LinkSheet(item: item, site: site)
-                } else if media.type == .movie {
-                    VideoSheet(item: item) { successor = $0 }
+                } else if media.type == .movie || media.type == .book {
+                    WorkSheet(.item(item), onChoose: turn)
                 } else {
                     ReleaseSheet(item: item)
                 }
             }
         }
+        .sheet(item: $pair) { MergeSheet(pair: $0, onMerge: turn) }
         .fullScreenCover(item: $reading) { start in
             if let item, let link = item.readingLink { ReaderView(item: item, link: link, start: start) }
         }
         .fullScreenCover(isPresented: $isReadingBook) {
             if let item, let file = item.bookURL { BookReaderView(item: item, file: file) }
         }
+    }
+
+    private func turn(to media: Media) {
+        if media.id != self.media.id { successor = media }
     }
 
     /// Only books need it. In the library they keep what was found, and nobody is asked again

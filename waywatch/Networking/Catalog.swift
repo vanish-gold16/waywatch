@@ -48,6 +48,9 @@ enum Catalog {
 // MARK: - Where the data comes from
 
 extension Media {
+    /// Known only from the user's file: no catalog has it, or nobody has looked for it yet
+    var isOwn: Bool { sourceName == nil }
+
     /// nil for a movie or a book that only the user's file knows about, and so is the address
     var sourceName: String? {
         switch type {

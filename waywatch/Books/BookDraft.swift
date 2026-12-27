@@ -23,6 +23,13 @@ struct BookDraft: Identifiable {
     var id: URL { folder }
     var file: URL { folder.appending(path: fileName) }
 
+    /// "EPUB · 412 pages · 1.2 MB"
+    var about: String {
+        let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize)?.fileSize
+        let pages = pageCount.map { "\($0) page\($0 == 1 ? "" : "s")" }
+        return [isPDF ? "PDF" : "EPUB", pages, size].compactMap(\.self).joined(separator: " · ")
+    }
+
     static let types: [UTType] = [.epub, .pdf]
 
     static func type(of fileName: String) -> UTType? {
@@ -129,7 +136,7 @@ private nonisolated extension String {
     }
 }
 
-private extension URL {
+extension URL {
     /// "The_Paper_Harbour.epub" -> "The Paper Harbour"
     var nameWithoutExtension: String { deletingPathExtension().lastPathComponent.replacing("_", with: " ") }
 }

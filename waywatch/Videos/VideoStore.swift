@@ -116,12 +116,26 @@ final class VideoStore {
         version += 1
     }
 
-    /// The files belong to another work from now on, in place of those it had
-    func move(from old: String, to new: String) throws {
-        guard old != new, !videos(of: old).isEmpty else { return }
-        Player.shared.closeFile(of: VideoPlace(work: old))
-        deleteEverything(of: new)
-        try FileManager.default.moveItem(at: Self.folder(of: old), to: Self.folder(of: new))
+    /// Files with their subtitles go over to another work, each in place of the one that was there
+    func move(_ moves: [(from: VideoPlace, to: VideoPlace)]) throws {
+        for (old, new) in moves where old != new {
+            guard let file = file(of: old) else { continue }
+            Player.shared.closeFile(of: old)
+            deleteFiles(of: new)
+            let folder = Self.folder(of: new.work)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for file in [file] + subtitles(of: old) {
+                let name = old.episode == nil ? file.lastPathComponent : Self.ownName(of: file)
+                try FileManager.default.moveItem(at: file, to: folder.appending(path: Self.name(name, of: new.episode)))
+            }
+            // the picture is out of this very movie. A show keeps the one it has
+            if let picture = cover(of: old.work), new.episode == nil || cover(of: new.work) == nil {
+                if let other = cover(of: new.work) { try? FileManager.default.removeItem(at: other) }
+                try FileManager.default.copyItem(at: picture, to: folder.appending(path: UUID().uuidString).appendingPathExtension(Self.picture))
+            }
+        }
+        // only what nobody needs is left there: pictures
+        for work in Set(moves.map(\.from.work)) where videos(of: work).isEmpty { deleteEverything(of: work) }
         version += 1
     }
 

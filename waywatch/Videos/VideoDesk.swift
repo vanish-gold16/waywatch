@@ -12,8 +12,17 @@ final class VideoDesk {
     static let shared = VideoDesk()
 
     private(set) var isBusy = false
-    /// Waits for the user to say what movie it is
-    var draft: VideoDraft?
+    /// Waits for the user to say what movie it is. The sheet can go away and come back by itself, so only here
+    /// it is known that nobody wants the file any more
+    var draft: VideoDraft? {
+        didSet {
+            guard oldValue?.id != draft?.id else { return }
+            if !isTaken { oldValue?.discard() }
+            isTaken = false
+        }
+    }
+    /// The file is on its way into the library
+    @ObservationIgnored var isTaken = false
     var failure: String?
 
     func bring(_ url: URL) {

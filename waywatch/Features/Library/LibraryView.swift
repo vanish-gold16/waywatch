@@ -15,6 +15,7 @@ enum LibraryDestination: Hashable {
     case ranking
     case diary
     case downloads
+    case pairs
     case status(LibraryStatus)
 }
 
@@ -31,6 +32,8 @@ struct LibraryView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Waywatch.Space.x6) {
+                    pairs
+                        .padding(.horizontal, Waywatch.Space.x4)
                     widgets
                         .padding(.horizontal, Waywatch.Space.x4)
                     BestShelf(items: items)
@@ -55,6 +58,7 @@ struct LibraryView: View {
                 case .ranking: RankedView()
                 case .diary: DiaryView()
                 case .downloads: DownloadsView()
+                case .pairs: PairsView()
                 case .status(let status): StatusListView(status: status)
                 }
             }
@@ -92,6 +96,20 @@ struct LibraryView: View {
             }
         }
         .buttonStyle(.plain)
+    }
+
+    /// Only while there is something to merge
+    @ViewBuilder
+    private var pairs: some View {
+        let pairs = items.pairs
+        if let pair = pairs.first {
+            NavigationLink(value: LibraryDestination.pairs) {
+                row(pairs.count == 1 ? "\(pair.staying.name) is here twice" : "\(pairs.count) works are here twice",
+                    icon: "arrow.triangle.merge", color: .accentColor, value: "")
+            }
+            .buttonStyle(.plain)
+            .widgetBackground()
+        }
     }
 
     private var statuses: some View {

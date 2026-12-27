@@ -42,7 +42,7 @@ struct VideoSection: View {
             if item.videoURL != nil { SubtitlesRow(item: item) }
             if imports.failure(of: work) != nil { DownloadFailure(queue: imports.queue) }
             // a file on its way would come to a movie that isn't there any more
-            if item.media.isOwnMovie, item.videoURL != nil, imports.jobs(of: work).isEmpty {
+            if item.media.isOwn, imports.jobs(of: work).isEmpty {
                 Button("Find in Catalog", systemImage: "magnifyingglass") { isLinking = true }
             }
         }

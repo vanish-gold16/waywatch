@@ -49,6 +49,19 @@ final class BookStore {
         version += 1
     }
 
+    /// The file belongs to another book from now on, in place of the one it had
+    func move(from old: Int, to new: Int) throws {
+        guard old != new, file(of: old) != nil else { return }
+        let from = Self.folder(of: old), to = Self.folder(of: new), files = FileManager.default
+        if files.fileExists(atPath: to.path) {
+            try? files.copyItem(at: Self.cover(in: to), to: Self.cover(in: from))
+            _ = try files.replaceItemAt(to, withItemAt: from, options: .usingNewMetadataOnly)
+        } else {
+            try files.moveItem(at: from, to: to)
+        }
+        version += 1
+    }
+
     /// The cover stays, there may be no other
     func deleteFile(of sourceId: Int) {
         if let file = file(of: sourceId) { try? FileManager.default.removeItem(at: file) }

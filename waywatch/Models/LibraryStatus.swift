@@ -20,6 +20,18 @@ enum LibraryStatus: String, Codable {
     /// Statuses the user can choose from
     static let choices: [LibraryStatus] = [.planned, .progress, .completed, .onHold, .dropped]
 
+    /// How much it says about the work. When two records become one, the one that says more is right
+    var weight: Int {
+        switch self {
+        case .notAdded: 0
+        case .planned: 1
+        case .dropped: 2
+        case .onHold: 3
+        case .progress: 4
+        case .completed: 5
+        }
+    }
+
     /// Name of the status; a book is read and a game is played
     func title(for type: MediaType) -> String {
         switch self {

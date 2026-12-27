@@ -12,8 +12,10 @@ final class BookDesk {
     static let shared = BookDesk()
 
     private(set) var isBusy = false
-    /// Waits for the user to look at the title and the author
-    var draft: BookDraft?
+    /// Waits for the user to say which book it is. By the time it goes away the book has taken what it needs
+    var draft: BookDraft? {
+        didSet { if oldValue?.id != draft?.id { oldValue?.discard() } }
+    }
     var failure: String?
 
     func bring(_ url: URL) {

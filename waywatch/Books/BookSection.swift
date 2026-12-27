@@ -12,6 +12,8 @@ struct BookSection: View {
 
     let item: LibraryItem
     @Binding var isReading: Bool
+    /// The screen shows the sheet, not a row here: when a row turns into another one, its sheet goes away with it
+    @Binding var isLinking: Bool
 
     @Environment(\.modelContext) private var modelContext
 
@@ -35,6 +37,10 @@ struct BookSection: View {
                     }
                 }
                 .bookFailure($failure)
+            if item.media.isOwn {
+                Button("Find in Catalog", systemImage: "magnifyingglass") { isLinking = true }
+                    .disabled(isBusy)
+            }
         }
     }
 
@@ -50,6 +56,9 @@ struct BookSection: View {
             Menu {
                 ShareLink(item: file)
                 Button("Replace…", systemImage: "arrow.triangle.2.circlepath") { isPicking = true }
+                if !item.media.isOwn {
+                    Button("Move to Another Book…", systemImage: "arrow.right.doc.on.clipboard") { isLinking = true }
+                }
                 Button("Delete", systemImage: "trash", role: .destructive) { isDeleting = true }
             } label: {
                 HStack {

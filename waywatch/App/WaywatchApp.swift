@@ -6,6 +6,7 @@ import SwiftUI
     private let container: ModelContainer
 
     init() {
+        LibraryCopy.makeIfNeeded(of: ModelConfiguration().url)
         do {
             container = try ModelContainer(for: LibraryItem.self)
         } catch {

@@ -71,10 +71,13 @@ private struct AddsFiles: ViewModifier {
             }
             // in place of whatever is open there, it may be this very work
             .sheet(item: $books.draft) { draft in
-                NewBookSheet(draft: draft) { path = NavigationPath([$0]) }
+                WorkSheet(.book(draft)) { path = NavigationPath([$0]) }
             }
             .sheet(item: $videos.draft) { draft in
-                VideoSheet(draft: draft) { path = NavigationPath([$0]) }
+                WorkSheet(.video(draft)) {
+                    videos.isTaken = true
+                    path = NavigationPath([$0])
+                }
             }
             .fileFailure($books.failure)
             .fileFailure($videos.failure)

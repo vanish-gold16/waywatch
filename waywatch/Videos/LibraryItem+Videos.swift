@@ -104,8 +104,23 @@ extension LibraryItem {
         openSecond = 0
     }
 
+    /// Where the files of this record go when they turn out to be of that work
+    func ownPlaces(in media: Media) -> [(from: VideoPlace, to: VideoPlace)] {
+        videos.compactMap { file in
+            guard type == .movie else {
+                return Episode(own: file.lastPathComponent).map { (videoPlace(of: $0), VideoPlace(work: media.id, episode: $0.id)) }
+            }
+            return (videoPlace(of: .movie), VideoPlace(work: media.id, episode: media.type == .movie ? nil : Self.episode(of: file).id))
+        }
+    }
+
+    /// Of an anime, for a file that was taken for a movie
+    static func episode(of file: URL) -> Episode {
+        Episode(season: nil, number: VideoName(VideoStore.ownName(of: file)).episode ?? 1)
+    }
+
     /// The place in the file and its sound go where the file goes
-    fileprivate func takePlace(from other: LibraryItem) {
+    func takePlace(from other: LibraryItem) {
         // an anime can have its place in an episode on a site, and that one stays
         if other.openSecond > 0, type == .movie || ownEpisodes.contains(where: { $0.id == other.openEpisode }) {
             openEpisode = other.openEpisode
@@ -115,29 +130,6 @@ extension LibraryItem {
         }
         soundTrack = other.soundTrack ?? soundTrack
         other.soundTrack = nil
-    }
-
-    /// The same movie under its name in the catalog
-    fileprivate func become(_ media: Media) {
-        sourceId = media.sourceId
-        name = media.name
-        overview = media.overview
-        rating = media.rating
-        poster = media.poster
-        year = media.year
-        genres = media.genres
-    }
-
-    /// What the user has done with the other one goes on here
-    fileprivate func absorb(_ other: LibraryItem) {
-        for session in other.sessions ?? [] { session.item = self }
-        if marks.isEmpty { marks = other.marks }
-        if status == .planned || (other.status == .completed && status != .completed) {
-            status = other.status
-            finishedAt = other.finishedAt
-        }
-        startedAt = [startedAt, other.startedAt].compactMap(\.self).min()
-        takePlace(from: other)
     }
 }
 
@@ -164,25 +156,6 @@ extension ModelContext {
         libraryItem(for: media)?.unitMinutes = draft.facts?.minutes
         saveNow()
         return media
-    }
-
-    /// The user has found the right work in the catalog. A movie known only from its file turns into it, with
-    /// the journal and the score. From a wrong work only the files and the place in them go over
-    func moveVideos(of item: LibraryItem, to media: Media) throws {
-        let old = item.media
-        VideoImports.shared.cancel(media.id)
-        try VideoStore.shared.move(from: old.id, to: media.id)
-        let known = libraryItem(for: media)
-        if old.isOwnMovie, let known {
-            known.absorb(item)
-            removeFromLibrary(old)
-        } else if old.isOwnMovie {
-            item.become(media)
-        } else {
-            if known == nil { setStatus(.planned, of: media) }
-            libraryItem(for: media)?.takePlace(from: item)
-        }
-        saveNow()
     }
 
     /// The file has turned out to be another episode of the same work

@@ -85,7 +85,7 @@ struct EpisodeFilesView: View {
         }
         .addsEpisodes(to: item, isPicking: $isPicking)
         .sheet(isPresented: $isMoving) {
-            VideoSheet(item: item) { media in
+            WorkSheet(.item(item)) { media in
                 dismiss()
                 onMove(media)
             }
