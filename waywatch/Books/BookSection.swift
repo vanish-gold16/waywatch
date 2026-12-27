@@ -2,52 +2,32 @@
 //  BookSection.swift
 //  waywatch
 //
-//  The user's own file on the detail screen and the way into the reader. Needs no site, so nothing
-//  switches it off
+//  The user's own file on the detail screen. Needs no site, so nothing switches it off
 //
-import SwiftData
 import SwiftUI
 
 struct BookSection: View {
 
     let item: LibraryItem
-    @Binding var isReading: Bool
-    /// The screen shows the sheet, not a row here: when a row turns into another one, its sheet goes away with it
+    /// The big button of the screen can be about this already
+    let offersFile: Bool
+    /// The new file is being looked into
+    let isBusy: Bool
+    /// The screen shows the picker and the sheet, not a row here: when a row turns into another one, they go away with it
+    @Binding var isPicking: Bool
     @Binding var isLinking: Bool
 
-    @Environment(\.modelContext) private var modelContext
-
-    @State private var isPicking = false
     @State private var isDeleting = false
-    @State private var isBusy = false
-    @State private var failure: String?
 
     var body: some View {
-        Section("Read") {
-            if item.bookURL != nil {
-                Button(readTitle, systemImage: "book") { isReading = true }
-                    .disabled(isBusy)
+        let hasFile = item.bookURL != nil
+        if hasFile || offersFile || item.media.isOwn {
+            Section("Your File") {
+                if hasFile || offersFile { row }
+                if item.media.isOwn { Button("Find in Catalog", systemImage: "magnifyingglass") { isLinking = true } }
             }
-            row
-                .disabled(isBusy)
-                .fileImporter(isPresented: $isPicking, allowedContentTypes: BookDraft.types) { result in
-                    switch result {
-                    case .success(let url): bring(url)
-                    case .failure(let error): failure = error.localizedDescription
-                    }
-                }
-                .bookFailure($failure)
-            if item.media.isOwn {
-                Button("Find in Catalog", systemImage: "magnifyingglass") { isLinking = true }
-                    .disabled(isBusy)
-            }
+            .disabled(isBusy)
         }
-    }
-
-    private var readTitle: String {
-        guard item.openPosition > 0 else { return item.status == .completed ? "Read Again" : "Read" }
-        guard let count = item.unitCount else { return "Continue" }
-        return "Continue from Page \(BookProgress(pageCount: count, reached: 0, place: item.openPosition).page + 1)"
     }
 
     @ViewBuilder
@@ -92,20 +72,6 @@ struct BookSection: View {
                     }
                 }
             }
-        }
-    }
-
-    private func bring(_ url: URL) {
-        isBusy = true
-        Task {
-            do {
-                let draft = try await BookDraft(copying: url)
-                // the book may have left the library meanwhile
-                if item.isDeleted || item.modelContext == nil { draft.discard() } else { try modelContext.attach(draft, to: item) }
-            } catch {
-                failure = error.localizedDescription
-            }
-            isBusy = false
         }
     }
 }

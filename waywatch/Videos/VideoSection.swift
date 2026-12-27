@@ -11,39 +11,35 @@ import SwiftUI
 struct VideoSection: View {
 
     let item: LibraryItem
-    /// The screen shows the sheet, not a row here: when a row turns into another one, its sheet goes away with it
+    /// The big button of the screen can be about this already
+    let offersFile: Bool
+    /// The new file is being looked into
+    let isBusy: Bool
+    /// The screen shows the picker and the sheet, not a row here: when a row turns into another one, they go away with it
+    @Binding var isPicking: Bool
     @Binding var isLinking: Bool
 
     @Environment(\.modelContext) private var modelContext
 
-    @State private var isPicking = false
     @State private var isDeleting = false
-    @State private var isBusy = false
-    @State private var failure: String?
 
     private var imports: VideoImports { .shared }
     private var work: String { item.media.id }
 
     var body: some View {
-        Section("Watch") {
-            if item.videoURL != nil {
-                Button(playTitle, systemImage: "play.fill") { play() }
-            }
-            row
-                .disabled(isBusy)
-                .fileImporter(isPresented: $isPicking, allowedContentTypes: VideoDraft.types) { result in
-                    switch result {
-                    case .success(let url): bring(url)
-                    case .failure(let error): failure = error.localizedDescription
-                    }
+        let jobs = imports.jobs(of: work), hasFile = item.videoURL != nil
+        // a file on its way would come to a movie that isn't there any more
+        let isLinkable = item.media.isOwn && jobs.isEmpty
+        if hasFile || !jobs.isEmpty || offersFile || isLinkable {
+            Section("Your File") {
+                if hasFile || !jobs.isEmpty || offersFile {
+                    row
+                        .disabled(isBusy)
+                        .task(id: VideoStore.shared.version) { await measure() }
                 }
-                .fileFailure($failure)
-                .task(id: VideoStore.shared.version) { await measure() }
-            if item.videoURL != nil { SubtitlesRow(item: item) }
-            if imports.failure(of: work) != nil { DownloadFailure(queue: imports.queue) }
-            // a file on its way would come to a movie that isn't there any more
-            if item.media.isOwn, imports.jobs(of: work).isEmpty {
-                Button("Find in Catalog", systemImage: "magnifyingglass") { isLinking = true }
+                if hasFile { SubtitlesRow(item: item) }
+                if imports.failure(of: work) != nil { DownloadFailure(queue: imports.queue) }
+                if isLinkable { Button("Find in Catalog", systemImage: "magnifyingglass") { isLinking = true } }
             }
         }
     }
@@ -104,34 +100,7 @@ struct VideoSection: View {
         }
     }
 
-    // MARK: - Watching
-
-    /// "Continue from 1:12:40"
-    private var playTitle: String {
-        let second = item.place(in: .movie)
-        if second > 0 {
-            return "Continue from \(Duration.seconds(second).formatted(.time(pattern: second < 3600 ? .minuteSecond : .hourMinuteSecond)))"
-        }
-        return item.status == .completed ? "Watch Again" : "Watch"
-    }
-
-    private func play() { modelContext.playFile(.movie, at: item.place(in: .movie), in: [.movie], of: item) }
-
-    // MARK: - File
-
-    private func bring(_ url: URL) {
-        isBusy = true
-        Task {
-            do {
-                let draft = try await VideoDraft(url)
-                // the movie may have left the library meanwhile
-                if !item.isDeleted, item.modelContext != nil { modelContext.give([(draft, .movie)], to: item.media) }
-            } catch {
-                failure = error.localizedDescription
-            }
-            isBusy = false
-        }
-    }
+    // MARK: - Length
 
     /// Until the catalog answers, or when it doesn't know. A movie of the user's own is as long as the file it has now
     private var needsMeasuring: Bool { item.unitMinutes == nil || item.media.isOwnMovie }

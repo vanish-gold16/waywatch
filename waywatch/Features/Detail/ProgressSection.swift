@@ -10,12 +10,23 @@ import SwiftUI
 struct ProgressSection: View {
 
     let item: LibraryItem
+    /// For a game the big button of the screen is about this
+    let offersLog: Bool
     @Binding var isLogging: Bool
 
     @Environment(\.modelContext) private var modelContext
     @FocusState private var isEditingProgress: Bool
 
     var body: some View {
+        if !isEmpty { section }
+    }
+
+    /// A game that has only been started
+    private var isEmpty: Bool {
+        !offersLog && item.type.unit == nil && quickLogTitle == nil && item.status != .completed && !item.hasSessions && item.secondsSpent == 0
+    }
+
+    private var section: some View {
         Section("Progress") {
             if let unit = item.type.unit {
                 unitsRow(unit)
@@ -23,9 +34,7 @@ struct ProgressSection: View {
             if let title = quickLogTitle {
                 Button(title, systemImage: "checkmark.circle") { quickLog() }
             }
-            // on the section itself it would work once for every row, and so would the toolbar below
-            Button("Log Time", systemImage: "clock.badge.checkmark") { isLogging = true }
-                .sensoryFeedback(.success, trigger: item.sessions?.count)
+            if offersLog { Button("Log Time", systemImage: "clock.badge.checkmark") { isLogging = true } }
             if item.type.unit != nil, item.status != .planned {
                 DateRow(title: "Started", date: dates(\.startedAt), range: .distantPast ... (item.finishedAt ?? .now))
             }
@@ -53,6 +62,7 @@ struct ProgressSection: View {
                         .focused($isEditingProgress)
                         .foregroundStyle(.tint)
                         .accessibilityLabel("\(unit.capitalized)s finished")
+                        // on the section itself it would be there once for every row
                         .toolbar {
                             // the number pad has no key of its own to close it
                             ToolbarItemGroup(placement: .keyboard) {

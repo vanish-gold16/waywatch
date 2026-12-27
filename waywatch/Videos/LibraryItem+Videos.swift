@@ -94,9 +94,13 @@ extension LibraryItem {
             : unit(of: next, in: episodes) == unit(of: episode, in: episodes) + 1
     }
 
-    /// Finished, wherever it was watched, so the next time starts from the beginning
-    func rewindMovie() {
-        if type == .movie { forgetPlace() }
+    /// Finished, wherever it was watched or read, so the next time starts from the beginning. For books there is
+    /// `moveBookmark`
+    func rewind() {
+        guard type != .book else { return }
+        forgetPlace()
+        openChapter = nil
+        openPosition = 0
     }
 
     private func forgetPlace() {

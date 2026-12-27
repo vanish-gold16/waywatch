@@ -58,7 +58,7 @@ extension ModelContext {
     func finish(_ episode: Episode, in episodes: [Episode], of item: LibraryItem) -> Bool {
         if item.type == .movie {
             // nothing to count, there is only one
-            item.rewindMovie()
+            item.rewind()
             if item.status != .completed { item.move(to: .completed) }
             saveNow()
             return false

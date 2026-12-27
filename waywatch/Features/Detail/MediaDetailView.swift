@@ -12,6 +12,8 @@ struct MediaDetailView: View {
     let media: Media
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// works with this id; there can be several, since every source counts from one
     @Query private var sameId: [LibraryItem]
 
@@ -23,7 +25,9 @@ struct MediaDetailView: View {
     @State private var isLinking = false
     @State private var reading: ReadingStart?
     @State private var isReadingBook = false
-    @State private var isPickingEpisodes = false
+    @State private var isPickingFiles = false
+    @State private var isBringingFile = false
+    @State private var lists = SiteLists()
     /// The record or its files have turned out to be of another work, and the screen turns into its screen
     @State private var successor: Media?
     @State private var pair: Merge?
@@ -41,26 +45,27 @@ struct MediaDetailView: View {
     }
 
     private var content: some View {
-        List {
-            header
+        let step = item?.nextStep(in: lists)
+        return List {
+            header(step)
             TwinSection(media: media, item: item, pair: $pair, onLink: turn)
             if let item, Reading.isAvailable(for: media.type), let site = ReadingSite(for: media.type) {
-                ReadingSection(item: item, site: site, isLinking: $isLinking, start: $reading)
+                if step?.isFind != true { ReadingSection(item: item, site: site, isMatching: lists.isMatching, onFind: find) }
             }
-            if let item, Watching.isAvailable(for: media.type) {
-                WatchingSection(item: item, isLinking: $isLinking)
+            if let item, Watching.isAvailable(for: media.type), step?.isFind != true {
+                WatchingSection(item: item, isMatching: lists.isMatching, onFind: find)
             }
             if let item, media.type == .book {
-                BookSection(item: item, isReading: $isReadingBook, isLinking: $isLinking)
+                BookSection(item: item, offersFile: step?.isAddFiles != true, isBusy: isBringingFile, isPicking: $isPickingFiles, isLinking: $isLinking)
             }
             if let item, media.type == .movie {
-                VideoSection(item: item, isLinking: $isLinking)
+                VideoSection(item: item, offersFile: step?.isAddFiles != true, isBusy: isBringingFile, isPicking: $isPickingFiles, isLinking: $isLinking)
             }
             if let item, media.type.hasEpisodes {
-                EpisodeFilesSection(item: item, isPicking: $isPickingEpisodes, onMove: turn)
+                EpisodeFilesSection(item: item, offersFiles: step?.isAddFiles != true, isPicking: $isPickingFiles, onMove: turn)
             }
             if let item {
-                ProgressSection(item: item, isLogging: $isLogging)
+                ProgressSection(item: item, offersLog: step?.isLogTime != true, isLogging: $isLogging)
             }
             if let item, let score = item.score {
                 scoreSection(score, marks: item.marks)
@@ -70,6 +75,9 @@ struct MediaDetailView: View {
             }
             facts
         }
+        // the menu that has added the work isn't there any more to say so
+        .sensoryFeedback(.success, trigger: item == nil) { wasNew, isNew in wasNew && !isNew }
+        .sensoryFeedback(.success, trigger: item?.sessions?.count) { old, new in old != nil && new != nil }
         .navigationTitle(media.name)
         .navigationBarTitleDisplayMode(.inline)
         // the name is already in the header; the title stays for the back button's menu
@@ -92,7 +100,11 @@ struct MediaDetailView: View {
             await loadDetails()
             await loadLength()
         }
-        .addsEpisodes(to: item, isPicking: $isPickingEpisodes)
+        .task(id: lists.source(for: item)) { await lists.load(for: item) }
+        .task(id: lists.isMatching) {
+            if lists.isMatching, let item { isLinking = await !lists.match(item, in: modelContext) }
+        }
+        .addsOwnFiles(to: item, of: media.type, isPicking: $isPickingFiles, isBusy: $isBringingFile)
         .sheet(isPresented: $isRating) {
             RatingSheet(media: media, marks: item?.marks ?? [], finishes: item == nil || item?.status == .planned)
         }
@@ -141,9 +153,30 @@ struct MediaDetailView: View {
         modelContext.setLength(length, of: item)
     }
 
+    // MARK: - The big button
+
+    private func perform(_ step: NextStep, for item: LibraryItem) {
+        switch step {
+        case .watch(let episode, let second, let episodes, isOwnFile: true): modelContext.playFile(episode, at: second, in: episodes, of: item)
+        case .watch(let episode, let second, let episodes, isOwnFile: false):
+            Watching.play(episode, at: second, in: episodes, of: item, context: modelContext)
+        case .read(let start): reading = start
+        case .readBook: isReadingBook = true
+        case .find: find()
+        case .addFiles: isPickingFiles = true
+        case .retry: lists.attempt += 1
+        case .listen(let address): openURL(address)
+        case .startPlaying: modelContext.setStatus(.progress, of: media)
+        case .logTime: isLogging = true
+        case .bring, .wait, .caughtUp: break
+        }
+    }
+
+    private func find() { if lists.wasLinked { isLinking = true } else { lists.isMatching = true } }
+
     // MARK: - Header
 
-    private var header: some View {
+    private func header(_ step: NextStep?) -> some View {
         Section {
             VStack(spacing: Waywatch.Space.x4) {
                 PosterView(media: pictured, height: 260, cornerRadius: Waywatch.Radius.md)
@@ -154,15 +187,32 @@ struct MediaDetailView: View {
                         .multilineTextAlignment(.center)
                     MediaMeta(media: media)
                 }
-                HStack(spacing: Waywatch.Space.x3) {
-                    statusButton
-                    Button {
-                        isRating = true
-                    } label: {
-                        Label(item?.score == nil ? "Rate" : "Edit Score", systemImage: "slider.horizontal.3")
-                            .frame(maxWidth: .infinity)
+                VStack(spacing: Waywatch.Space.x3) {
+                    if let item {
+                        if let step {
+                            StartButton(item: item, step: step, isBusy: lists.isMatching || isBringingFile) { perform(step, for: item) }
+                        }
+                    } else {
+                        StatusMenu(media: media, status: nil) {
+                            Label("Add to Library", systemImage: "plus")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glassProminent)
+                    }
+                    // side by side they have no room for large text
+                    let row = typeSize < .xxLarge ? AnyLayout(HStackLayout(spacing: Waywatch.Space.x3)) : AnyLayout(VStackLayout(spacing: Waywatch.Space.x3))
+                    row {
+                        if let item { statusButton(item.status) }
+                        Button {
+                            isRating = true
+                        } label: {
+                            Label(item?.score == nil ? "Rate" : "Edit Score", systemImage: "slider.horizontal.3")
+                                .frame(maxWidth: .infinity)
+                        }
                     }
                     .buttonStyle(.glass)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 }
                 .controlSize(.large)
                 // a list draws label icons in the accent color, invisible on an accent button
@@ -183,12 +233,16 @@ struct MediaDetailView: View {
         return media
     }
 
-    private var statusButton: some View {
-        StatusMenu(media: media, status: item?.status) {
-            Label(item?.status.title(for: media.type) ?? "Add", systemImage: item?.status.icon ?? "plus")
-                .frame(maxWidth: .infinity)
+    private func statusButton(_ status: LibraryStatus) -> some View {
+        StatusMenu(media: media, status: status) {
+            Label {
+                Text(status.title(for: media.type))
+            } icon: {
+                Image(systemName: status.icon)
+                    .foregroundStyle(status.color)
+            }
+            .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.glassProminent)
     }
 
     // MARK: - Sections

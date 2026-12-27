@@ -89,6 +89,15 @@ extension LibraryItem {
         return ahead.first { !$0.isLocked && !read.contains($0.id) }.map { ReadingStart(chapters: chapters, chapter: $0) }
     }
 
+    /// A finished work is read again from the beginning, or from where it was left the second time
+    func repeatedChapter(in chapters: [Chapter]) -> ReadingStart? {
+        let open = chapters.filter { !$0.isLocked }
+        guard let first = open.first else { return nil }
+        // after the last one there is nowhere to go on
+        guard let place = open.dropLast().first(where: { $0.id == openChapter }) else { return ReadingStart(chapters: chapters, chapter: first) }
+        return ReadingStart(chapters: chapters, chapter: place, position: openPosition)
+    }
+
     /// Progress is the number of the last chapter and not the count of marks: "10.5" is an
     /// extra, and earlier chapters could have been read somewhere else
     func advance(to chapters: some Collection<Chapter>, in all: [Chapter]) {

@@ -120,7 +120,7 @@ class LibraryItem {
         status = newStatus
         if isFinishing {
             moveBookmark()
-            rewindMovie()
+            rewind()
         }
     }
 }
