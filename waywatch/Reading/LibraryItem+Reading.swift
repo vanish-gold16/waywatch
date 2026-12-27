@@ -53,6 +53,7 @@ extension ModelContext {
         if isRead {
             item.readChapters += chapters.filter { !$0.isLocked }.map(\.id)
             item.advance(to: chapters, in: all)
+            item.resume()
             if item.status == .planned { item.move(to: .progress) }
         }
         saveNow()

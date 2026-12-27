@@ -81,6 +81,8 @@ private struct CoverRow: View {
 
     let media: [Media]
 
+    @State private var position = ScrollPosition(edge: .leading)
+
     var body: some View {
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: Waywatch.Space.x3) {
@@ -92,6 +94,9 @@ private struct CoverRow: View {
             .padding(.horizontal, Waywatch.Space.x4)
         }
         .scrollIndicators(.hidden)
+        .scrollPosition($position)
+        // a work picked at the far end goes to the front once it has been read, and has to be seen there
+        .onChange(of: media.first?.id) { position.scrollTo(edge: .leading) }
     }
 
     private func cover(for media: Media) -> some View {
