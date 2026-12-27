@@ -247,7 +247,7 @@ private extension LibraryItem {
         guard status == .completed else { return }
         progress = Int(episode.number)
         // one episode out of many doesn't finish the work
-        if episode.number > 1 { move(to: .progress) }
+        if episode.number > 1 { move(to: .progress, on: finishedAt ?? .now) }
     }
 
     private func forgetSites() {
@@ -266,7 +266,9 @@ private extension LibraryItem {
     /// Whatever the user has done with the other record goes on here
     func absorb(_ other: LibraryItem, choice: Merge.Choice, bringsBook: Bool) {
         for session in other.sessions ?? [] { session.item = self }
-        if choice.score == .leaving || score == nil { marks = other.marks }
+        if choice.score == .leaving || score == nil { (marks, rankOrder) = (other.marks, other.rankOrder) }
+        // the place by hand is one among the works with this number
+        if rankOrder == nil, shownScore == other.shownScore { rankOrder = other.rankOrder }
 
         let days = [finishedAt, other.finishedAt]
         if status == .completed, other.status == .completed {
@@ -275,6 +277,7 @@ private extension LibraryItem {
             finishedAt = days[0] ?? days[1]
         }
         startedAt = [startedAt, other.startedAt].compactMap(\.self).min()
+        resumedAt = [resumedAt, other.resumedAt].compactMap(\.self).max()
         if status.weight < other.status.weight { status = other.status }
         if status != .completed { finishedAt = nil }
         // one of them was finished before the other was started
