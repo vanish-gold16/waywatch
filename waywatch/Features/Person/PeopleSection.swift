@@ -17,7 +17,7 @@ struct PeopleSection: View {
 
     var body: some View {
         if !credits.isEmpty {
-            Section(type == .manga ? "Created By" : "Cast & Crew") {
+            Section(title) {
                 if credits.count <= Self.rowLimit {
                     ForEach(credits) { credit in
                         NavigationLink(value: Visit(to: credit.person, from: visit)) { row(for: credit) }
@@ -29,13 +29,23 @@ struct PeopleSection: View {
         }
     }
 
-    /// A manga has one or two authors, and a shelf would be almost empty
+    private var title: String {
+        switch type {
+        case .movie, .show, .anime: "Cast & Crew"
+        case .manga, .comic: "Created By"
+        case .game: credits.count == 1 ? "Developer" : "Developers"
+        case .album: credits.count == 1 ? "Artist" : "Artists"
+        case .book: credits.count == 1 ? "Author" : "Authors"
+        }
+    }
+
+    /// A manga or a book has one or two authors, and a shelf would be almost empty
     private static let rowLimit = 3
     private static let portraitSize: CGFloat = 76
 
     private func row(for credit: Credit) -> some View {
         HStack(spacing: Waywatch.Space.x3) {
-            PortraitView(url: credit.person.photo, size: 48)
+            PortraitView(person: credit.person, size: 48)
             VStack(alignment: .leading) {
                 Text(credit.person.name)
                 if let role = credit.role {
@@ -55,7 +65,7 @@ struct PeopleSection: View {
                 ForEach(credits) { credit in
                     NavigationLink(value: Visit(to: credit.person, from: visit)) {
                         VStack(spacing: Waywatch.Space.x1) {
-                            PortraitView(url: credit.person.photo, size: Self.portraitSize)
+                            PortraitView(person: credit.person, size: Self.portraitSize)
                             Text(credit.person.name)
                                 .font(.caption.weight(.medium))
                                 .lineLimit(2)

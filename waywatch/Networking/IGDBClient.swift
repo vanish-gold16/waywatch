@@ -7,9 +7,9 @@
 //
 import Foundation
 
-struct IGDBClient: MediaSource {
+struct IGDBClient: MediaSource, PeopleSource {
 
-    private static let gamesURL = URL(string: "https://api.igdb.com/v4/games")!
+    private static let api = URL(string: "https://api.igdb.com/v4/")!
     private static let tokenURL = URL(string: "https://id.twitch.tv/oauth2/token")!
     private static let pageSize = 20
 
@@ -42,13 +42,57 @@ struct IGDBClient: MediaSource {
         return try await load("\(order) limit \(Self.pageSize); offset \((page - 1) * Self.pageSize);").map(media)
     }
 
+    // MARK: - Studios
+
+    /// Nobody by name: IGDB closed its list of people
+    func credits(of media: Media) async throws -> [Credit] {
+        let fields = "involved_companies.developer,involved_companies.company.name,"
+            + "involved_companies.company.logo.image_id,involved_companies.company.url"
+        let found: [Made] = try await load("games", "fields \(fields); where id = \(media.sourceId);")
+        let studios = found.first?.involvedCompanies?.filter { $0.developer == true }.compactMap(\.company) ?? []
+        return studios.unique(by: \.id).map { studio in
+            Credit(person: Person(sourceId: studio.id, source: .igdb, name: studio.name ?? "",
+                                  photo: studio.logoURL(size: "logo_med"), page: studio.url), role: nil)
+        }
+    }
+
+    func profile(of person: Person) async throws -> PersonProfile {
+        let id = person.sourceId
+        async let companies: [Company] = load("companies", "fields name,description,start_date,logo.image_id,url; where id = \(id);")
+        // the two conditions can be met by two different companies, so what the studio has only published comes as well.
+        // `involved_companies` would know the difference, but it doesn't sort by what is inside a game
+        async let found: [Game] = load("games", """
+            fields \(Self.fields),involved_companies.developer,involved_companies.company.name; \
+            where \(Self.isGame) & involved_companies.company = \(id) & involved_companies.developer = true; \
+            sort total_rating_count desc; limit 500;
+            """)
+        let games = try await found.filter { game in
+            game.cover != nil && game.involvedCompanies?.contains { $0.company?.id == id && $0.developer == true } == true
+        }
+        let company = try await companies.first
+        let works = games.sorted { $0.fame > $1.fame }.map { PersonWork(media: media(from: $0), role: nil) }
+        return PersonProfile(
+            photo: company?.logoURL(size: "720p"),
+            born: company?.startDate.map { Self.year(of: $0) },
+            overview: company?.description ?? "",
+            shelves: works.isEmpty ? [] : [.init(type: .game, works: works)]
+        )
+    }
+
+    // MARK: - Requests
+
+    private static let fields = "name,summary,cover.image_id,first_release_date,total_rating,total_rating_count,hypes,genres.name,url"
+
     private func load(_ query: String) async throws -> [Game] {
-        var request = URLRequest(url: Self.gamesURL)
+        try await load("games", "fields \(Self.fields); \(query)")
+    }
+
+    private func load<Answer: Decodable>(_ path: String, _ query: String) async throws -> Answer {
+        var request = URLRequest(url: Self.api.appending(path: path))
         request.httpMethod = "POST"
         request.setValue(Secrets.igdbClientID, forHTTPHeaderField: "Client-ID")
         request.setValue("Bearer \(try await Self.accessToken())", forHTTPHeaderField: "Authorization")
-        let fields = "name,summary,cover.image_id,first_release_date,total_rating,total_rating_count,hypes,genres.name,url"
-        request.httpBody = Data("fields \(fields); \(query)".utf8)
+        request.httpBody = Data(query.utf8)
         return try await HTTP.load(request)
     }
 
@@ -134,11 +178,38 @@ private extension IGDBClient {
         let hypes: Int?
         let genres: [Genre]?
         let url: URL?
+        /// asked for only in the list of a studio
+        let involvedCompanies: [Involved]?
 
         struct Cover: Decodable { let imageId: String? }
         struct Genre: Decodable { let name: String }
 
         /// Followers stand in for ratings while a game isn't out yet
         var fame: Int { (totalRatingCount ?? 0) + (hypes ?? 0) }
+    }
+
+    /// Who made a game, and nothing else about it
+    struct Made: Decodable { let involvedCompanies: [Involved]? }
+
+    /// One company can be here twice, as the developer and as the publisher
+    struct Involved: Decodable {
+        let developer: Bool?
+        let company: Company?
+    }
+
+    struct Company: Decodable {
+        let id: Int
+        let name: String?
+        let description: String?
+        /// seconds since 1970, and below zero for Nintendo
+        let startDate: Int?
+        let logo: Game.Cover?
+        let url: URL?
+
+        /// PNG and not JPEG: there everything see-through turns black, and black letters are lost in it.
+        /// The size is "logo_med" or, for a large one, "720p"; "logo_med_2x" cuts off the ends of a long logo
+        func logoURL(size: String) -> URL? {
+            logo?.imageId.flatMap { URL(string: "https://images.igdb.com/igdb/image/upload/t_\(size)/\($0).png") }
+        }
     }
 }

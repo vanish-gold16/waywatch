@@ -37,7 +37,7 @@ struct PersonView: View {
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
             }
-            if let page = person.page {
+            if let page = person.url {
                 Section {
                     Link(destination: page) { Label("Open in \(person.source.title)", systemImage: "arrow.up.right") }
                 }
@@ -65,7 +65,7 @@ struct PersonView: View {
 
     private var header: some View {
         VStack(spacing: Waywatch.Space.x3) {
-            PortraitView(url: profile?.photo ?? person.photo, size: 140)
+            PortraitView(person: portrait, size: 140)
             VStack(spacing: Waywatch.Space.x1) {
                 Text(person.name)
                     .font(.title2.bold())
@@ -81,12 +81,19 @@ struct PersonView: View {
         .listRowInsets(EdgeInsets())
     }
 
-    /// "Acting · Born 1963" or "Mangaka · 1966–2021"
+    /// The profile knows a larger photo
+    private var portrait: Person {
+        var person = person
+        person.photo = profile?.photo ?? person.photo
+        return person
+    }
+
+    /// "Acting · Born 1963", "Mangaka · 1966–2021" or "Founded 2002"
     private var facts: String? {
         guard let profile else { return nil }
         let years: String? = switch (profile.born, profile.died) {
         case (let born?, let died?): "\(born)–\(died)"
-        case (let born?, nil): "Born \(born)"
+        case (let born?, nil): "\(person.isStudio ? "Founded" : "Born") \(born)"
         case (nil, let died?): "Died \(died)"
         case (nil, nil): nil
         }
@@ -120,7 +127,7 @@ struct PersonView: View {
                 ForEach(shelf.works) { work in
                     NavigationLink(value: Visit(to: work.media, from: visit)) {
                         HStack {
-                            MediaRow(media: work.media, role: work.role)
+                            MediaRow(media: shown(work.media), role: work.role)
                             Spacer()
                             AddButton(media: work.media, item: saved[work.id])
                         }
@@ -135,6 +142,15 @@ struct PersonView: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+private extension PersonView {
+    /// On the page of an author every book would repeat the name of the author. Two names are worth showing
+    func shown(_ media: Media) -> Media {
+        var media = media
+        if media.creator?.words == person.name.words { media.creator = nil }
+        return media
     }
 }
 

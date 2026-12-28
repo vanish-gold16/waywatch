@@ -266,10 +266,16 @@ struct MediaDetailView: View {
         .monospacedDigit()
     }
 
+    /// The author has a row of their own above, with a photo. Of the two artists of one album only
+    /// the first is there, and then both names stay
+    private func isAbove(_ creator: String) -> Bool {
+        credits.map(\.person.name).joined(separator: " ").words == creator.words
+    }
+
     private var facts: some View {
         Section("Details") {
             LabeledContent("Type", value: media.type.title)
-            if let creator = media.creator { LabeledContent(media.type.creatorTitle, value: creator) }
+            if let creator = media.creator, !isAbove(creator) { LabeledContent(media.type.creatorTitle, value: creator) }
             if let year = media.year { LabeledContent("Year", value: String(year)) }
             if !media.genres.isEmpty {
                 LabeledContent("Genres", value: media.genres.joined(separator: ", "))

@@ -2,8 +2,9 @@
 //  Person.swift
 //  waywatch
 //
-//  Somebody who has made a work or played in it, and what else they have made. None of it is kept
-//  in the library: the number of a work is enough to ask its source again
+//  Somebody who has made a work or played in it, and what else they have made. Games are made by
+//  studios, and here a studio is a person too. None of it is kept in the library: the number of
+//  a work is enough to ask its source again
 //
 import Foundation
 
@@ -12,29 +13,52 @@ nonisolated struct Person: Identifiable, Hashable, Sendable {
     let sourceId: Int
     let source: PeopleDatabase
     let name: String
+    /// The logo of a studio
     var photo: URL? = nil
+    /// Page on the site of the source, when it can't be made from the id
+    var page: URL? = nil
 
     /// Every source counts from one, so the id looks like "tmdb-287"
     var id: String { "\(source.rawValue)-\(sourceId)" }
 
     /// Page of the person on the site of the source
-    var page: URL? {
-        switch source {
-        case .tmdb: URL(string: "https://www.themoviedb.org/person/\(sourceId)")
-        case .aniList: URL(string: "https://anilist.co/staff/\(sourceId)")
+    var url: URL? {
+        if let page { return page }
+        let address: String? = switch source {
+        case .tmdb: "https://www.themoviedb.org/person/\(sourceId)"
+        case .aniList: "https://anilist.co/staff/\(sourceId)"
+        case .igdb: nil
+        case .appleMusic: "https://music.apple.com/artist/\(sourceId)"
+        case .openLibrary: "https://openlibrary.org/authors/OL\(sourceId)A"
+        case .fantLab: "https://fantlab.ru/autor\(sourceId)"
+        case .appleBooks: "https://books.apple.com/us/author/id\(sourceId)"
         }
+        return address.flatMap { URL(string: $0) }
     }
+
+    /// IGDB doesn't name the people behind a game
+    var isStudio: Bool { source == .igdb }
 }
 
-/// The sources don't know each other's people: one person can be in both of them
+/// The sources don't know each other's people: one person can be in several of them
 nonisolated enum PeopleDatabase: String, Sendable {
     case tmdb
     case aniList
+    case igdb
+    case appleMusic
+    case openLibrary
+    case fantLab
+    case appleBooks
 
     var title: String {
         switch self {
         case .tmdb: "TMDB"
         case .aniList: "AniList"
+        case .igdb: "IGDB"
+        case .appleMusic: "Apple Music"
+        case .openLibrary: "Open Library"
+        case .fantLab: "FantLab"
+        case .appleBooks: "Apple Books"
         }
     }
 }
@@ -50,8 +74,9 @@ nonisolated struct Credit: Identifiable, Hashable, Sendable {
 /// What the screen of a person shows
 struct PersonProfile {
     var photo: URL? = nil
-    /// "Acting", "Mangaka"
+    /// "Acting", "Mangaka", "K-Pop"
     var occupation: String? = nil
+    /// For a studio the year it was founded
     var born: Int? = nil
     var died: Int? = nil
     var overview: String = ""

@@ -75,6 +75,14 @@ enum HTTP {
     }
 }
 
+nonisolated extension Sequence {
+    /// The first one of every kind, in the same order
+    func unique<ID: Hashable>(by id: (Element) -> ID) -> [Element] {
+        var seen: Set<ID> = []
+        return filter { seen.insert(id($0)).inserted }
+    }
+}
+
 nonisolated extension Int {
     /// Sources write 0 when they don't know
     var nonZero: Int? { self == 0 ? nil : self }

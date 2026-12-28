@@ -7,7 +7,7 @@
 //
 import Foundation
 
-struct BookCatalog: MediaSource {
+struct BookCatalog: MediaSource, PeopleSource {
 
     private let openLibrary = OpenLibraryClient()
     private let fantLab = FantLabClient()
@@ -47,6 +47,34 @@ struct BookCatalog: MediaSource {
         case .fantLab(let id): return try await fantLab.details(of: media, id: id)
         case .appleBooks, .file: return media
         }
+    }
+
+    // MARK: - Authors
+
+    func credits(of media: Media) async throws -> [Credit] {
+        let authors = switch BookOrigin(sourceId: media.sourceId) {
+        case .openLibrary(let id): try await openLibrary.authors(of: id)
+        case .fantLab(let id): try await fantLab.authors(of: id)
+        case .appleBooks(let id): try await appleBooks.authors(of: id)
+        case .file: [Person]()
+        }
+        return authors.map { Credit(person: $0, role: nil) }
+    }
+
+    func profile(of person: Person) async throws -> PersonProfile {
+        switch person.source {
+        case .openLibrary: try await openLibrary.profile(of: person.sourceId)
+        case .fantLab: try await fantLab.profile(of: person.sourceId)
+        case .appleBooks: try await appleBooks.profile(of: person.sourceId)
+        case .tmdb, .aniList, .igdb, .appleMusic: PersonProfile()
+        }
+    }
+}
+
+extension [PersonProfile.Shelf] {
+    /// An author has one shelf, and none when no books were found
+    static func books(_ books: [Media]) -> Self {
+        books.isEmpty ? [] : [.init(type: .book, works: books.map { PersonWork(media: $0, role: nil) })]
     }
 }
 

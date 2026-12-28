@@ -54,14 +54,17 @@ enum Catalog {
         switch database {
         case .tmdb: TMDBClient()
         case .aniList: AniListClient()
+        case .igdb: IGDBClient()
+        case .appleMusic: AppleMusicClient()
+        case .openLibrary, .fantLab, .appleBooks: BookCatalog()
         }
     }
 
     /// Empty for a work that no source with people knows
     static func credits(of media: Media) async throws -> [Credit] {
-        guard !media.isOwn, let database = media.type.peopleDatabase else { return [] }
+        guard !media.isOwn, let people = source(for: media.type) as? any PeopleSource else { return [] }
         if let saved = credits[media.id] { return saved }
-        let found = try await people(of: database).credits(of: media)
+        let found = try await people.credits(of: media)
         credits[media.id] = found
         return found
     }
@@ -71,16 +74,6 @@ enum Catalog {
         let profile = try await people(of: person.source).profile(of: person)
         profiles[person.id] = profile
         return profile
-    }
-}
-
-private extension MediaType {
-    var peopleDatabase: PeopleDatabase? {
-        switch self {
-        case .movie, .show: .tmdb
-        case .anime, .manga: .aniList
-        case .game, .album, .comic, .book: nil
-        }
     }
 }
 
