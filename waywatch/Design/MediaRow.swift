@@ -9,6 +9,8 @@ import SwiftUI
 struct MediaRow: View {
 
     let media: Media
+    /// What the person whose works are listed did in this one
+    var role: String? = nil
 
     var body: some View {
         HStack(spacing: Waywatch.Space.x3) {
@@ -18,6 +20,11 @@ struct MediaRow: View {
                 Text(media.name)
                     .font(.headline)
                     .lineLimit(2)
+                if let role {
+                    Text(role)
+                        .font(.subheadline)
+                        .lineLimit(1)
+                }
                 MediaMeta(media: media)
             }
         }

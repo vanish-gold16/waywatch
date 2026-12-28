@@ -34,6 +34,7 @@ struct SearchView: View {
             }
             .navigationTitle("Search")
             .navigationDestination(for: Media.self) { MediaDetailView(media: $0) }
+            .opensPeople()
             .safeAreaBar(edge: .top) { TypeFilterBar(selection: $filter) }
             .searchable(text: $text, prompt: "Titles, artists and authors")
             .onSubmit(of: .search) {
@@ -75,7 +76,7 @@ struct SearchView: View {
                     HStack {
                         MediaRow(media: media)
                         Spacer()
-                        addButton(for: media, item: saved[media.id])
+                        AddButton(media: media, item: saved[media.id])
                     }
                 }
             }
@@ -94,18 +95,6 @@ struct SearchView: View {
                 }
             }
         }
-    }
-
-    private func addButton(for media: Media, item: LibraryItem?) -> some View {
-        StatusMenu(media: media, status: item?.status) {
-            Image(systemName: item?.status.icon ?? "plus.circle")
-                .font(.title2)
-                .foregroundStyle(item?.status.color ?? .accentColor)
-                .frame(width: 44, height: 44)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel(item?.status.title(for: media.type) ?? "Add to library")
     }
 
     // MARK: - Data

@@ -36,6 +36,7 @@ struct HomeView: View {
             .refreshable { refresh += 1 }
             .navigationTitle("Home")
             .navigationDestination(for: Media.self) { MediaDetailView(media: $0) }
+            .opensPeople()
             .navigationDestination(for: CatalogDestination.self) { CatalogListView(destination: $0) }
             .safeAreaBar(edge: .top) { TypeFilterBar(selection: $filter) }
             .sheet(isPresented: $isPicking) { RandomPickSheet(type: filter) }

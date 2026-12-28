@@ -21,6 +21,13 @@ protocol MediaSource {
     func details(of media: Media) async throws -> Media
 }
 
+/// A source that also knows who made a work
+protocol PeopleSource {
+    /// Those who made it go first, and those who play in it after them
+    func credits(of media: Media) async throws -> [Credit]
+    func profile(of person: Person) async throws -> PersonProfile
+}
+
 /// How long a work is, as far as its source knows
 struct MediaLength {
     /// Episodes, chapters, issues or pages in the finished work

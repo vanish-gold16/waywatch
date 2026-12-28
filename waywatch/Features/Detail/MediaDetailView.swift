@@ -19,6 +19,7 @@ struct MediaDetailView: View {
 
     /// The work with what the search has left out
     @State private var details: Media?
+    @State private var credits: [Credit] = []
     @State private var isRating = false
     @State private var isLogging = false
     @State private var isRemoving = false
@@ -73,6 +74,7 @@ struct MediaDetailView: View {
             if let overview = (details ?? media).overview.nonEmpty {
                 Section("About") { Text(overview) }
             }
+            PeopleSection(type: media.type, credits: credits)
             facts
         }
         // the menu that has added the work isn't there any more to say so
@@ -100,6 +102,8 @@ struct MediaDetailView: View {
             await loadDetails()
             await loadLength()
         }
+        // nobody waits for the people either, and without them there is just no section
+        .task { credits = (try? await Catalog.credits(of: media)) ?? credits }
         .task(id: lists.source(for: item)) { await lists.load(for: item) }
         .task(id: lists.isMatching) {
             if lists.isMatching, let item { isLinking = await !lists.match(item, in: modelContext) }

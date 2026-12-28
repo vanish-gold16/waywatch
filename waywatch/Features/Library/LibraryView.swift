@@ -52,6 +52,7 @@ struct LibraryView: View {
             .addsFiles(to: $path)
             // a new book can take the place of the work that is open, and must not get its open sheets
             .navigationDestination(for: Media.self) { MediaDetailView(media: $0).id($0.id) }
+            .opensPeople()
             .navigationDestination(for: LibraryDestination.self) { destination in
                 switch destination {
                 case .stats: StatsView()

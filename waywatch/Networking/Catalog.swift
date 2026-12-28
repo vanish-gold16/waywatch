@@ -43,6 +43,45 @@ enum Catalog {
         if page == 1 { firstPages[key] = media }
         return media
     }
+
+    // MARK: - People
+
+    /// Kept until the app is closed as well: from a person people go to a work and back
+    private static var credits: [String: [Credit]] = [:]
+    private static var profiles: [String: PersonProfile] = [:]
+
+    private static func people(of database: PeopleDatabase) -> any PeopleSource {
+        switch database {
+        case .tmdb: TMDBClient()
+        case .aniList: AniListClient()
+        }
+    }
+
+    /// Empty for a work that no source with people knows
+    static func credits(of media: Media) async throws -> [Credit] {
+        guard !media.isOwn, let database = media.type.peopleDatabase else { return [] }
+        if let saved = credits[media.id] { return saved }
+        let found = try await people(of: database).credits(of: media)
+        credits[media.id] = found
+        return found
+    }
+
+    static func profile(of person: Person) async throws -> PersonProfile {
+        if let saved = profiles[person.id] { return saved }
+        let profile = try await people(of: person.source).profile(of: person)
+        profiles[person.id] = profile
+        return profile
+    }
+}
+
+private extension MediaType {
+    var peopleDatabase: PeopleDatabase? {
+        switch self {
+        case .movie, .show: .tmdb
+        case .anime, .manga: .aniList
+        case .game, .album, .comic, .book: nil
+        }
+    }
 }
 
 // MARK: - Where the data comes from

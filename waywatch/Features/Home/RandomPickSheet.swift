@@ -59,6 +59,7 @@ struct RandomPickSheet: View {
             .navigationTitle("Surprise Me")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: Media.self) { MediaDetailView(media: $0) }
+            .opensPeople()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) { dismiss() }
