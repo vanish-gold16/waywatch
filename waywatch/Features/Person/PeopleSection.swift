@@ -10,6 +10,11 @@ struct PeopleSection: View {
 
     let type: MediaType
     let credits: [Credit]
+    /// The source is taking its time
+    let isLoading: Bool
+    /// Why nobody is here. Silence would look as if the source knew nobody
+    let failure: String?
+    let onRetry: () -> Void
 
     @State private var visit = UUID()
     /// Grows with the text, so that a surname still fits
@@ -26,6 +31,15 @@ struct PeopleSection: View {
                     shelf
                 }
             }
+        } else if let failure {
+            Section(title) {
+                Button("\(failure) Try again", systemImage: "arrow.clockwise", action: onRetry)
+            }
+        } else if isLoading {
+            Section(title) {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+            }
         }
     }
 
@@ -33,9 +47,9 @@ struct PeopleSection: View {
         switch type {
         case .movie, .show, .anime: "Cast & Crew"
         case .manga, .comic: "Created By"
-        case .game: credits.count == 1 ? "Developer" : "Developers"
-        case .album: credits.count == 1 ? "Artist" : "Artists"
-        case .book: credits.count == 1 ? "Author" : "Authors"
+        case .game: credits.count > 1 ? "Developers" : "Developer"
+        case .album: credits.count > 1 ? "Artists" : "Artist"
+        case .book: credits.count > 1 ? "Authors" : "Author"
         }
     }
 

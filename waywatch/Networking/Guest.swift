@@ -43,7 +43,7 @@ enum GuestError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .paused(let date):
-            "The site asked to slow down. Try again after \(date.formatted(.dateTime.hour().minute().locale(.interface)))."
+            "The site asked to wait until \(date.formatted(.dateTime.hour().minute().locale(.interface)))."
         }
     }
 }

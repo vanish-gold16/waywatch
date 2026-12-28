@@ -20,6 +20,8 @@ struct MediaDetailView: View {
     /// The work with what the search has left out
     @State private var details: Media?
     @State private var credits: [Credit] = []
+    @State private var isLoadingPeople = false
+    @State private var peopleFailure: String?
     @State private var isRating = false
     @State private var isLogging = false
     @State private var isRemoving = false
@@ -74,7 +76,9 @@ struct MediaDetailView: View {
             if let overview = (details ?? media).overview.nonEmpty {
                 Section("About") { Text(overview) }
             }
-            PeopleSection(type: media.type, credits: credits)
+            PeopleSection(type: media.type, credits: credits, isLoading: isLoadingPeople, failure: peopleFailure) {
+                Task { await loadPeople() }
+            }
             facts
         }
         // the menu that has added the work isn't there any more to say so
@@ -102,8 +106,7 @@ struct MediaDetailView: View {
             await loadDetails()
             await loadLength()
         }
-        // nobody waits for the people either, and without them there is just no section
-        .task { credits = (try? await Catalog.credits(of: media)) ?? credits }
+        .task { await loadPeople() }
         .task(id: lists.source(for: item)) { await lists.load(for: item) }
         .task(id: lists.isMatching) {
             if lists.isMatching, let item { isLinking = await !lists.match(item, in: modelContext) }
@@ -155,6 +158,29 @@ struct MediaDetailView: View {
         // nobody waits for it, and the next opening tries again
         guard let length = try? await Catalog.length(of: media), !Task.isCancelled, item.needsLength else { return }
         modelContext.setLength(length, of: item)
+    }
+
+    /// Most sources answer at once, but Comic Vine needs about five seconds, and that has to be seen
+    private func loadPeople() async {
+        guard credits.isEmpty else { return }
+        peopleFailure = nil
+        let notice = Task {
+            try await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { isLoadingPeople = true }
+        }
+        defer {
+            notice.cancel()
+            isLoadingPeople = false
+        }
+        do {
+            credits = try await Catalog.credits(of: media)
+        } catch SourceError.badStatus(404) {
+            // the source has no such page, and asking again won't make one
+        } catch URLError.notConnectedToInternet {
+            // the library works without the internet too, and doesn't have to complain on every screen
+        } catch {
+            if !Task.isCancelled { peopleFailure = error.localizedDescription }
+        }
     }
 
     // MARK: - The big button

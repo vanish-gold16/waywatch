@@ -84,9 +84,12 @@ struct ComicVineClient: MediaSource, PeopleSource {
         ])
         let volume = answer.results
         var staff: [Member] = []
+        var failure: (any Error)?
         for id in [volume.firstIssue?.id, volume.lastIssue?.id].compactMap(\.self).unique(by: \.self) {
-            staff += try await self.staff(of: id)
+            do { staff += try await self.staff(of: id) } catch { failure = error }
         }
+        // those who have been found are better than nobody
+        if staff.isEmpty, let failure { throw failure }
         // "Lucky Luke" was begun and is continued without Goscinny, who wrote more than a half of it
         let issues = volume.issues ?? []
         let isSomebodyMissing = (volume.people ?? []).contains { person in
@@ -210,11 +213,22 @@ struct ComicVineClient: MediaSource, PeopleSource {
         let items = query.merging(["api_key": Secrets.comicVineKey, "format": "json"]) { $1 }
         let url = Self.api.appending(path: path + "/", directoryHint: .isDirectory)
             .appending(queryItems: items.map { URLQueryItem(name: $0.key, value: $0.value) })
-        try await Task.sleep(until: Self.turn.take(), clock: .continuous)
         do {
-            return try await Self.decode(Self.guest.send(URLRequest(url: url)))
+            return try await Self.decode(send(URLRequest(url: url)))
         } catch SourceError.badStatus(401) {
             throw SourceError.wrongKey("Comic Vine")
+        }
+    }
+
+    /// The people of one comic take five requests, and a single one lost on the way used to cost all of them.
+    /// So it is sent once more, in its turn, but never when the site itself has asked to slow down
+    private func send(_ request: URLRequest) async throws -> Data {
+        try await Task.sleep(until: Self.turn.take(), clock: .continuous)
+        do {
+            return try await Self.guest.send(request)
+        } catch URLError.networkConnectionLost, SourceError.badStatus(500...) {
+            try await Task.sleep(until: Self.turn.take(), clock: .continuous)
+            return try await Self.guest.send(request)
         }
     }
 
