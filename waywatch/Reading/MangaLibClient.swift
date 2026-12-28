@@ -14,7 +14,8 @@ final class MangaLibClient: ChapterSource {
 
     private let api = LibSocial.mangaLib
     private var imageTurn = Turn(every: .milliseconds(350))
-    private var imageServer: String?
+    /// The site names several with the same pictures. The one that has answered goes first
+    private var imageServers: [String] = []
 
     // MARK: - Titles
 
@@ -69,12 +70,20 @@ final class MangaLibClient: ChapterSource {
 
     /// Downloads keep the same pace as reading
     func image(of page: Page, isDownload: Bool) async throws -> Data {
-        let server = try await currentImageServer()
         // paths come as "//manga/…"; one slash is enough
         let path = "/" + page.path.drop { $0 == "/" }
-        guard let url = URL(string: server + path) else { throw URLError(.badURL) }
-        try await Task.sleep(until: imageTurn.take(), clock: .continuous)
-        return try await picture(at: url)
+        for server in try await currentImageServers() {
+            guard let url = URL(string: server + path) else { throw URLError(.badURL) }
+            try await Task.sleep(until: imageTurn.take(), clock: .continuous)
+            do {
+                let data = try await picture(at: url)
+                imageServers = [server] + imageServers.filter { $0 != server }
+                return data
+            } catch SourceError.badStatus(404) {
+                // on 2026-12-28 the main one had no pages of the titles tried, and the others still had them
+            }
+        }
+        throw ReadingError.lostPage(page.number)
     }
 
     func cover(at url: URL) async throws -> Data {
@@ -92,13 +101,15 @@ final class MangaLibClient: ChapterSource {
         return data
     }
 
-    private func currentImageServer() async throws -> String {
-        if let imageServer { return imageServer }
+    private func currentImageServers() async throws -> [String] {
+        guard imageServers.isEmpty else { return imageServers }
         let constants: ConstantsAnswer = try await api.load("constants", query: [URLQueryItem(name: "fields[]", value: "imageServers")])
-        let server = constants.imageServers.first { $0.id == "main" && $0.siteIds.contains(api.siteId) }
-        guard let server else { throw ReadingError.noPages }
-        imageServer = server.url
-        return server.url
+        let servers = ["main", "secondary", "compress"].compactMap { id in
+            constants.imageServers.first { $0.id == id && $0.siteIds.contains(api.siteId) }?.url
+        }
+        guard !servers.isEmpty else { throw ReadingError.noPages }
+        imageServers = servers
+        return servers
     }
 
     /// "2027-01-07T17:00:00.000000Z"
