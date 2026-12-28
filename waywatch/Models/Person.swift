@@ -40,16 +40,17 @@ nonisolated struct Person: Identifiable, Hashable, Sendable {
     var isStudio: Bool { source == .igdb }
 }
 
-/// The sources don't know each other's people: one person can be in several of them
-nonisolated enum PeopleDatabase: String, Sendable {
+/// The sources don't know each other's people: one person can be in several of them, and `WikidataClient`
+/// finds them there. On the page of a person their shelves go in this order
+nonisolated enum PeopleDatabase: String, CaseIterable, Sendable {
     case tmdb
     case aniList
-    case igdb
-    case appleMusic
     case openLibrary
     case fantLab
     case appleBooks
     case comicVine
+    case appleMusic
+    case igdb
 
     var title: String {
         switch self {
@@ -61,6 +62,14 @@ nonisolated enum PeopleDatabase: String, Sendable {
         case .fantLab: "FantLab"
         case .appleBooks: "Apple Books"
         case .comicVine: "Comic Vine"
+        }
+    }
+
+    /// Several databases know the same books, and one shelf of them is enough
+    var isOfBooks: Bool {
+        switch self {
+        case .openLibrary, .fantLab, .appleBooks: true
+        case .tmdb, .aniList, .igdb, .appleMusic, .comicVine: false
         }
     }
 }
@@ -92,11 +101,32 @@ struct PersonProfile {
 
         var id: MediaType { type }
     }
+
+    /// Together with what the other databases know about the same person: the shelves this one doesn't have,
+    /// and the face and the years, which Apple Music keeps to itself
+    func joined(by others: [(source: PeopleDatabase, profile: PersonProfile)]) -> PersonProfile {
+        // the comics of a mangaka are translations of the manga that is here already
+        let isMangaka = ([self] + others.map(\.profile)).contains { $0.occupation?.contains("Mangaka") == true }
+        return others.reduce(into: self) { whole, other in
+            // the photos of the sites with books need loading of their own, see `PortraitView`
+            if !other.source.isOfBooks { whole.photo = whole.photo ?? other.profile.photo }
+            whole.born = whole.born ?? other.profile.born
+            whole.died = whole.died ?? other.profile.died
+            whole.overview = whole.overview.nonEmpty ?? other.profile.overview
+            for shelf in other.profile.shelves where !whole.shelves.contains(where: { $0.type == shelf.type }) {
+                // and what is a comic there doesn't have to be among the books here
+                let works = shelf.works.filter { !$0.isComicBook }
+                if !works.isEmpty, !(isMangaka && shelf.type == .comic) { whole.shelves.append(.init(type: shelf.type, works: works)) }
+            }
+        }
+    }
 }
 
 struct PersonWork: Identifiable {
     let media: Media
     let role: String?
+    /// A manga or a comic that a site with books counts by volumes: "One Piece 38"
+    var isComicBook = false
 
     var id: String { media.id }
 }

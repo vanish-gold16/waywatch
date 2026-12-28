@@ -71,33 +71,34 @@ struct OpenLibraryClient {
     func profile(of id: Int) async throws -> PersonProfile {
         let query = [
             "q": "author_key:OL\(id)A", "sort": "readinglog", "limit": "100", "lang": "en",
-            "fields": "\(Self.fields),author_key",
+            "fields": "\(Self.fields),author_key,subject",
         ]
         async let answer = load("search.json", query: query)
         let author = try await author(id)
         let bio = author.bio?.text ?? ""
-        return try await PersonProfile(
+        let works = try await Self.works(from: answer, of: id, name: author.latinName)
+        return PersonProfile(
             photo: author.photos?.first { $0 > 0 }.flatMap { URL(string: "https://covers.openlibrary.org/a/id/\($0)-L.jpg") },
             born: author.birth_date?.year,
             died: author.death_date?.year,
             overview: NLLanguageRecognizer.dominantLanguage(for: bio) == .english ? bio : "",
-            shelves: .books(Self.works(from: answer, of: id, name: author.latinName))
+            shelves: works.isEmpty ? [] : [.init(type: .book, works: works)]
         )
     }
 
     /// Without what only looks like another book: a translation that nobody has joined with its original,
     /// a set of several, and an adaptation, where the author of the original is one of many
     @concurrent
-    private static func works(from data: Data, of author: Int, name: String?) async throws -> [Media] {
+    private static func works(from data: Data, of author: Int, name: String?) async throws -> [PersonWork] {
         let books = try JSONDecoder().decode(Answer.self, from: data).docs.filter { book in
             !book.isStray && !book.isSet && book.author_name?.count ?? 0 <= 3
                 && (book.translation != nil || !book.title.isForeign)
         }
         return books.compactMap { book in
-            var media = media(of: book)
-            if let name, book.author_key?.first == "OL\(author)A" { media?.creator = name }
-            return media
-        }.unique(by: \.name.words)
+            guard var media = media(of: book) else { return nil }
+            if let name, book.author_key?.first == "OL\(author)A" { media.creator = name }
+            return PersonWork(media: media, role: nil, isComicBook: book.isComic)
+        }.unique(by: \.media.name.words)
     }
 
     // MARK: - Requests
@@ -163,6 +164,8 @@ private extension OpenLibraryClient {
         let ratings_average: Double?
         let ratings_count: Int?
         let editions: Editions?
+        /// "Fiction", "Comics & graphic novels, manga"; only for the works of an author
+        let subject: [String]?
 
         struct Editions: Decodable { let docs: [Edition] }
 
@@ -179,6 +182,14 @@ private extension OpenLibraryClient {
 
         /// "The Book of Lost Tales [1/2]", "The Hobbit & The Lord of the Rings [collection/set]"
         var isSet: Bool { title.contains(/\[(\d+\/\d+|collection\/set)\]/) }
+
+        /// A novel with a comic made after it has comics among its subjects too, "Coraline" 3 of 29, so a few of
+        /// them say nothing. What nobody has given a subject to is mostly one more volume of something
+        var isComic: Bool {
+            guard let subject, !subject.isEmpty else { return true }
+            let comics = subject.count { $0.contains(/comic|graphic novel|manga|bandes? dessin|cartoon/.ignoresCase()) }
+            return comics * 8 >= subject.count || (translation?.title ?? title).contains(/\bvol(ume|\.)? ?\d+$/.ignoresCase())
+        }
 
         /// The first year is simply the least of all that readers have typed in, and one slip is enough to
         /// put "The Fall" of 1956 into 1917. A year with nothing after it for so long is taken for a slip:

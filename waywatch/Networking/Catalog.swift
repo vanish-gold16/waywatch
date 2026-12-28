@@ -49,6 +49,7 @@ enum Catalog {
     /// Kept until the app is closed as well: from a person people go to a work and back
     private static var credits: [String: [Credit]] = [:]
     private static var profiles: [String: PersonProfile] = [:]
+    private static var others: [String: [Person]] = [:]
 
     private static func people(of database: PeopleDatabase) -> any PeopleSource {
         switch database {
@@ -75,6 +76,20 @@ enum Catalog {
         let profile = try await people(of: person.source).profile(of: person)
         profiles[person.id] = profile
         return profile
+    }
+
+    /// The same person in the databases of other works
+    static func others(like person: Person) async throws -> [Person] {
+        if let saved = others[person.id] { return saved }
+        let numbers = try await WikidataClient().numbers(of: person)
+        var hasBooks = person.source.isOfBooks
+        let found = [PeopleDatabase.tmdb, .aniList, .comicVine, .openLibrary, .fantLab, .appleMusic].compactMap { database -> Person? in
+            guard database != person.source, let number = numbers[database], !(database.isOfBooks && hasBooks) else { return nil }
+            hasBooks = hasBooks || database.isOfBooks
+            return Person(sourceId: number, source: database, name: person.name)
+        }
+        others[person.id] = found
+        return found
     }
 }
 
