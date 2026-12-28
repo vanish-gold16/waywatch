@@ -57,6 +57,7 @@ enum Catalog {
         case .igdb: IGDBClient()
         case .appleMusic: AppleMusicClient()
         case .openLibrary, .fantLab, .appleBooks: BookCatalog()
+        case .comicVine: ComicVineClient()
         }
     }
 

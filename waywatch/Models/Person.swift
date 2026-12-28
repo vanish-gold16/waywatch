@@ -27,7 +27,7 @@ nonisolated struct Person: Identifiable, Hashable, Sendable {
         let address: String? = switch source {
         case .tmdb: "https://www.themoviedb.org/person/\(sourceId)"
         case .aniList: "https://anilist.co/staff/\(sourceId)"
-        case .igdb: nil
+        case .igdb, .comicVine: nil
         case .appleMusic: "https://music.apple.com/artist/\(sourceId)"
         case .openLibrary: "https://openlibrary.org/authors/OL\(sourceId)A"
         case .fantLab: "https://fantlab.ru/autor\(sourceId)"
@@ -49,6 +49,7 @@ nonisolated enum PeopleDatabase: String, Sendable {
     case openLibrary
     case fantLab
     case appleBooks
+    case comicVine
 
     var title: String {
         switch self {
@@ -59,6 +60,7 @@ nonisolated enum PeopleDatabase: String, Sendable {
         case .openLibrary: "Open Library"
         case .fantLab: "FantLab"
         case .appleBooks: "Apple Books"
+        case .comicVine: "Comic Vine"
         }
     }
 }

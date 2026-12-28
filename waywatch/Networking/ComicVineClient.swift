@@ -8,7 +8,7 @@
 //
 import Foundation
 
-struct ComicVineClient: MediaSource {
+struct ComicVineClient: MediaSource, PeopleSource {
 
     private static let api = URL(string: "https://comicvine.gamespot.com/api/")!
     private static let guest = Guest()
@@ -69,6 +69,133 @@ struct ComicVineClient: MediaSource {
         let isOver = answer.results.first?.coverDate?.leadingYear.map { $0 < year - 1 } ?? false
         return isOver ? MediaLength(units: count) : MediaLength(released: count)
     }
+
+    // MARK: - People
+
+    /// A long series has had dozens of artists, and this many is enough to look through
+    private static let creditLimit = 10
+
+    /// A volume knows its people and how many issues each has made, but not what they did there. That is written
+    /// in the issues, and the first and the last of them name both those who began and those who have stayed.
+    /// Of all the trades only the writers and the artists are taken
+    func credits(of media: Media) async throws -> [Credit] {
+        let answer: Answer<Staffed> = try await load("volume/4050-\(media.sourceId)", query: [
+            "field_list": "people,first_issue,last_issue,issues",
+        ])
+        let volume = answer.results
+        var staff: [Member] = []
+        for id in [volume.firstIssue?.id, volume.lastIssue?.id].compactMap(\.self).unique(by: \.self) {
+            staff += try await self.staff(of: id)
+        }
+        // "Lucky Luke" was begun and is continued without Goscinny, who wrote more than a half of it
+        let issues = volume.issues ?? []
+        let isSomebodyMissing = (volume.people ?? []).contains { person in
+            (person.count ?? 0) * 3 >= issues.count && !staff.contains { $0.id == person.id }
+        }
+        if isSomebodyMissing, issues.count > 2 {
+            staff += (try? await self.staff(of: issues[issues.count / 2].id)) ?? []
+        }
+
+        let counts = Dictionary((volume.people ?? []).map { ($0.id, $0.count ?? 0) }, uniquingKeysWith: max)
+        let makers = Trade.allCases.flatMap { trade in staff.filter { trade.isIn($0.role) }.map { (member: $0, trade: trade) } }
+            .gatheringRoles(by: \.member.id, role: \.trade.title)
+            .enumerated()
+            // of two who have made the same number of issues the writer goes first
+            .sorted { (counts[$0.element.first.member.id] ?? 0, -$0.offset) > (counts[$1.element.first.member.id] ?? 0, -$1.offset) }
+            .prefix(Self.creditLimit)
+            .map(\.element)
+
+        // people without portraits are better than nobody
+        let portraits = (try? await portraits(of: makers.map(\.first.member.id))) ?? [:]
+        return makers.map { maker in
+            let member = maker.first.member
+            return Credit(person: Person(sourceId: member.id, source: .comicVine, name: member.name ?? "",
+                                         photo: portraits[member.id], page: member.siteDetailUrl), role: maker.role)
+        }
+    }
+
+    private func staff(of issue: Int) async throws -> [Member] {
+        let answer: Answer<Issue> = try await load("issue/4000-\(issue)", query: ["field_list": "person_credits"])
+        return answer.results.personCredits ?? []
+    }
+
+    private func portraits(of ids: [Int]) async throws -> [Int: URL] {
+        guard !ids.isEmpty else { return [:] }
+        let people: Answer<[Creator]> = try await load("people", query: [
+            "filter": "id:" + ids.map(String.init).joined(separator: "|"), "field_list": "id,image",
+        ])
+        return Dictionary(people.results.compactMap { person in person.photo.map { (person.id, $0) } }, uniquingKeysWith: { first, _ in first })
+    }
+
+    func profile(of person: Person) async throws -> PersonProfile {
+        let answer: Answer<Creator> = try await load("person/4040-\(person.sourceId)", query: [
+            "field_list": "id,image,birth,death,deck,description,volume_credits,issues",
+        ])
+        let creator = answer.results
+        let made = await Self.issuesMade(by: creator)
+        let ids = Self.candidates(from: creator.volumeCredits ?? [], made: made)
+        let volumes = ids.isEmpty ? [] : try await volumes(from: "volumes", query: ["filter": "id:" + ids.map(String.init).joined(separator: "|")])
+        let works = Self.sorted(volumes, made: made).map { PersonWork(media: media(from: $0), role: nil) }
+        return PersonProfile(
+            photo: creator.photo,
+            born: creator.birth?.year,
+            died: creator.death?.year,
+            overview: creator.description?.beginning.nonEmpty ?? creator.deck ?? "",
+            shelves: works.isEmpty ? [] : [.init(type: .comic, works: works)]
+        )
+    }
+
+    /// How many issues a person has made in every series, by the name of the series in its address. An issue doesn't
+    /// say what series it is from, but its address does: "the-walking-dead-deluxe-151-call-to-arms"
+    @concurrent
+    private static func issuesMade(by creator: Creator) async -> [String: Int] {
+        let series = Set((creator.volumeCredits ?? []).compactMap(\.slug))
+        var made: [String: Int] = [:]
+        for issue in creator.issues ?? [] {
+            var slug = issue.slug?[...] ?? ""
+            while let dash = slug.lastIndex(of: "-") {
+                slug = slug[..<dash]
+                if series.contains(String(slug)) {
+                    made[String(slug), default: 0] += 1
+                    break
+                }
+            }
+        }
+        return made
+    }
+
+    /// Hundreds of volumes are a request for every hundred of them, so only one hundred is asked for: the well-known,
+    /// and then those where the person has made the most
+    private static func candidates(from volumes: [Reference], made: [String: Int]) -> [Int] {
+        func rank(of volume: Reference) -> (Int, Int, Int) {
+            (wellKnown.contains(volume.id) ? 1 : 0, made[volume.slug ?? ""] ?? 0, -volume.id)
+        }
+        return volumes.map { (id: $0.id, rank: rank(of: $0)) }.sorted { $0.rank > $1.rank }.prefix(100).map(\.id)
+    }
+
+    /// The well-known go first, but only where the person has made a tenth at least: one story in "Batman" says
+    /// nothing about its writer. Then go the rest by the number of issues. Translations are left out,
+    /// unless there is nothing else
+    private static func sorted(_ volumes: [Volume], made: [String: Int]) -> [Volume] {
+        let own = volumes.filter { originals.contains($0.publisher?.name ?? "") }
+        var left = made
+        // all runs of "Daredevil" have one name in the address, and the issues are given out from the oldest run on
+        let counted = (own.isEmpty ? volumes : own)
+            .sorted { (wellKnown.contains($0.id) ? 0 : 1, $0.year ?? .max, $0.id) < (wellKnown.contains($1.id) ? 0 : 1, $1.year ?? .max, $1.id) }
+            .map { volume in
+                let slug = volume.siteDetailUrl?.slug ?? ""
+                let issues = min(left[slug] ?? 0, volume.countOfIssues ?? 0)
+                left[slug]? -= issues
+                let isKnown = issues * 10 >= volume.countOfIssues ?? 0
+                return (volume: volume, issues: issues, place: isKnown ? wellKnown.firstIndex(of: volume.id) ?? .max : .max)
+            }
+        return counted.sorted { ($0.place, -$0.issues) < ($1.place, -$1.issues) }
+            .map(\.volume)
+            // the same series as a book, under the same name and from the same year
+            .unique { [$0.title.lowercased(), $0.startYear, $0.publisher?.name] }
+    }
+
+    // MARK: - Requests
 
     private func volumes(from path: String, query: [String: String]) async throws -> [Volume] {
         let query = query.merging(["limit": "100", "field_list": Self.fields]) { $1 }
@@ -139,6 +266,11 @@ struct ComicVineClient: MediaSource {
     ]
 }
 
+private nonisolated extension URL {
+    /// "x-men-unlimited" in ".../x-men-unlimited/4050-10745/"
+    var slug: String? { pathComponents.dropFirst().first }
+}
+
 // MARK: - Answers
 
 private extension ComicVineClient {
@@ -162,7 +294,6 @@ private extension ComicVineClient {
         let siteDetailUrl: URL?
 
         struct Publisher: Decodable { let name: String? }
-        struct Picture: Decodable { let mediumUrl: URL? }
 
         /// Comes in HTML. Only the beginning is kept: after it come lists of editions and authors
         struct Article: Decodable {
@@ -190,5 +321,78 @@ private extension ComicVineClient {
     nonisolated struct Issue: Decodable, Sendable {
         /// "2012-05-01"
         let coverDate: String?
+        /// only in an issue asked for on its own
+        let personCredits: [Member]?
+    }
+
+    nonisolated struct Picture: Decodable { let mediumUrl: URL? }
+
+    /// `/volume/{id}`
+    nonisolated struct Staffed: Decodable, Sendable {
+        let people: [Member]?
+        let firstIssue: Reference?
+        let lastIssue: Reference?
+        /// all of them, mostly in their order
+        let issues: [Reference]?
+    }
+
+    nonisolated struct Member: Decodable, Sendable {
+        let id: Int
+        let name: String?
+        let siteDetailUrl: URL?
+        /// In an issue: "writer, penciler, cover"
+        let role: String?
+        /// In a volume: how many of its issues the person has made
+        let count: Int?
+    }
+
+    /// An issue or a volume in the list of another answer
+    nonisolated struct Reference: Decodable, Sendable {
+        let id: Int
+        let siteDetailUrl: URL?
+
+        var slug: String? { siteDetailUrl?.slug }
+    }
+
+    /// `/person/{id}`, and also `/people` with only the pictures
+    nonisolated struct Creator: Decodable, Sendable {
+        let id: Int
+        let image: Picture?
+        let birth: Day?
+        let death: Day?
+        /// one line
+        let deck: String?
+        let description: Volume.Article?
+        let volumeCredits: [Reference]?
+        let issues: [Reference]?
+
+        /// Those without a portrait have a grey picture instead
+        var photo: URL? { image?.mediumUrl.flatMap { $0.lastPathComponent.contains("blank") ? nil : $0 } }
+
+        /// A birth is a text, "1922-12-28 00:00:00", and a death has the same text inside
+        struct Day: Decodable {
+            let year: Int?
+
+            private enum Key: CodingKey { case date }
+
+            init(from decoder: any Decoder) throws {
+                let text = (try? decoder.singleValueContainer().decode(String.self))
+                    ?? (try? decoder.container(keyedBy: Key.self).decode(String.self, forKey: .date))
+                year = text?.leadingYear?.nonZero
+            }
+        }
+    }
+
+    /// What people do in a comic, out of a dozen trades
+    nonisolated enum Trade: CaseIterable {
+        case writer
+        case artist
+
+        var title: String { self == .writer ? "Writer" : "Artist" }
+
+        func isIn(_ roles: String?) -> Bool {
+            let names: Set = self == .writer ? ["writer", "plotter", "scripter"] : ["artist", "penciler", "penciller"]
+            return (roles ?? "").split(separator: ",").contains { names.contains($0.trimmingCharacters(in: .whitespaces).lowercased()) }
+        }
     }
 }

@@ -66,7 +66,7 @@ struct BookCatalog: MediaSource, PeopleSource {
         case .openLibrary: try await openLibrary.profile(of: person.sourceId)
         case .fantLab: try await fantLab.profile(of: person.sourceId)
         case .appleBooks: try await appleBooks.profile(of: person.sourceId)
-        case .tmdb, .aniList, .igdb, .appleMusic: PersonProfile()
+        case .tmdb, .aniList, .igdb, .appleMusic, .comicVine: PersonProfile()
         }
     }
 }
