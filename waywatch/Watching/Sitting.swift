@@ -169,6 +169,8 @@ final class Sitting {
     /// The moment that is on now
     var notePlace: NotePlace { NotePlace(episode, second: second.rounded(.down), in: episodes, of: item) }
 
+    var commentPlace: CommentPlace { .episode(episode, in: episodes) }
+
     // MARK: - Sound of the user's own file
 
     private static let usualSoundKey = "usualSound"

@@ -27,6 +27,7 @@ struct EpisodesView: View {
     @State private var isDeleting = false
     @State private var size = 0
     @State private var noting: Episode?
+    @State private var commenting: CommentPlace?
 
     private var downloads: EpisodeDownloads { .shared }
 
@@ -54,6 +55,7 @@ struct EpisodesView: View {
                             .contextMenu {
                                 EpisodeMarks(episode: episode, episodes: episodes, item: item)
                                 Button("Notes…", systemImage: "note.text") { noting = episode }
+                                CommentsButton(type: item.type, title: "Comments…") { commenting = .episode(episode, in: episodes) }
                             }
                             if release.site.canDownload { downloadButton(for: episode) }
                         }
@@ -115,6 +117,7 @@ struct EpisodesView: View {
         .notesSheet(for: $noting, in: episodes ?? [], of: item) { episode, second in
             Watching.play(episode, at: second, in: episodes ?? [], of: item, isVisit: true, context: modelContext)
         }
+        .sheet(item: $commenting) { CommentsSheet(item: item, place: $0) }
         .onChange(of: item.release) {
             if let current = item.release { release = current }
         }

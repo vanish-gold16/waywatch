@@ -24,6 +24,7 @@ struct WatchingSection: View {
                         Label("Episodes", systemImage: "list.bullet")
                     }
                 }
+                CommentsLink(item: item)
             } else {
                 FindButton(title: "Find Episodes", isMatching: isMatching, action: onFind)
             }

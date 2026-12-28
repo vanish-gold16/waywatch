@@ -19,6 +19,7 @@ final class EmbeddedPlayer: NSObject {
     private(set) var failure: String?
     /// The moment that something is being written about
     var noting: NotePlace?
+    var commenting: CommentPlace?
 
     @ObservationIgnored let sitting: Sitting
     @ObservationIgnored let page: WKWebView
@@ -26,7 +27,7 @@ final class EmbeddedPlayer: NSObject {
     @ObservationIgnored private var pageNumber = 0
     @ObservationIgnored private var length: Double?
     @ObservationIgnored private var isPlaying = false
-    @ObservationIgnored private var playsAfterNote = false
+    @ObservationIgnored private var playsAfterSheet = false
     @ObservationIgnored private var loading: Task<Void, Never>?
 
     /// The name the page sends its messages under
@@ -125,24 +126,34 @@ final class EmbeddedPlayer: NSObject {
             ?? translations.first { !$0.isSubtitles } ?? translations.first
     }
 
-    // MARK: - Notes
+    // MARK: - Notes and comments
 
     /// Nobody can write and watch at the same time
     func writeNote() {
-        playsAfterNote = isPlaying
-        order("pause")
+        wait()
         noting = sitting.notePlace
+    }
+
+    func readComments() {
+        wait()
+        commenting = sitting.commentPlace
+    }
+
+    /// Until the sheet is closed
+    private func wait() {
+        playsAfterSheet = isPlaying
+        order("pause")
     }
 
     func open(_ note: Note) {
         guard let second = note.second else { return }
         sitting.visitNote()
         order("seek", details: "seconds: \(second)")
-        playsAfterNote = true
+        playsAfterSheet = true
     }
 
-    /// The note is written
-    func goOn() { if playsAfterNote { order("play") } }
+    /// The note is written, or the comments are read
+    func goOn() { if playsAfterSheet { order("play") } }
 
     // MARK: - Page
 
@@ -248,7 +259,8 @@ struct EmbeddedPlayerView: View {
                 if isWide {
                     VStack(spacing: Waywatch.Space.x4) {
                         closeButton
-                        noteButton
+                        // a third button would be under the Dynamic Island
+                        TalkMenu(type: player.sitting.item.type, notes: notes, onNote: player.writeNote, onComments: player.readComments)
                     }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.glass)
@@ -278,6 +290,7 @@ struct EmbeddedPlayerView: View {
         .sheet(item: $player.noting, onDismiss: player.goOn) { place in
             NoteSheet(item: player.sitting.item, place: place, notes: notes, onOpen: player.open)
         }
+        .sheet(item: $player.commenting, onDismiss: player.goOn) { CommentsSheet(item: player.sitting.item, place: $0) }
     }
 
     /// The sitting doesn't tell when the episode changes, the player does
@@ -286,6 +299,8 @@ struct EmbeddedPlayerView: View {
     private var noteButton: some View {
         Button(notes.buttonTitle, systemImage: notes.buttonIcon) { player.writeNote() }
     }
+
+    private var commentsButton: some View { CommentsButton(type: player.sitting.item.type) { player.readComments() } }
 
     private var closeButton: some View {
         Button("Close", systemImage: "xmark", role: .close) {
@@ -337,6 +352,7 @@ struct EmbeddedPlayerView: View {
                 }
                 noteButton
                     .badge(notes.count)
+                commentsButton
             } footer: {
                 Text("The video and the adverts before it come from Kodik.")
             }

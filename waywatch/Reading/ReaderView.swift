@@ -73,6 +73,7 @@ struct ReaderView: View {
     /// The chapter where a note was opened, until the user goes on to another one
     @State private var visited: Chapter.ID?
     @State private var noting: NotePlace?
+    @State private var commenting: CommentPlace?
     /// a new value opens the pages again, at `position`
     @State private var jumps = 0
     @State private var content: Content?
@@ -129,6 +130,10 @@ struct ReaderView: View {
                 jumps += 1
             }
             .preferredColorScheme(.dark)
+        }
+        .sheet(item: $commenting, onDismiss: signOfLife) { place in
+            CommentsSheet(item: item, place: place)
+                .preferredColorScheme(.dark)
         }
         .task(id: "\(chapter.id)-\(attempt)") { await load() }
         .onChange(of: position) {
@@ -217,6 +222,8 @@ struct ReaderView: View {
                 Button(written.buttonTitle, systemImage: written.buttonIcon) {
                     noting = NotePlace(chapter, page: page, position: position)
                 }
+                // behind the last page there is nothing left to give away
+                CommentsButton(type: item.type) { readComments(page: position < 1 ? content?.pages[page - 1].number : nil) }
             }
             Spacer()
             Button("Next \(link.site.unit.capitalized)", systemImage: "chevron.forward.2") { if let next { open(next) } }
@@ -247,6 +254,8 @@ struct ReaderView: View {
                 Button("Close") { dismiss() }
                     .buttonStyle(.glass)
             }
+            CommentsButton(type: item.type) { readComments(page: nil) }
+                .buttonStyle(.glass)
         }
         .controlSize(.large)
         .padding(.vertical, 80)
@@ -275,6 +284,12 @@ struct ReaderView: View {
     private var previous: Chapter? { place.flatMap { chapters[..<$0].last { !$0.isLocked } } }
 
     private var notes: [Note] { item.notes(among: chapters)[chapter.id] ?? [] }
+
+    /// This isn't reading the chapter any more, so the clock waits
+    private func readComments(page: Int?) {
+        clock.pause()
+        commenting = .chapter(chapter, page: page)
+    }
 
     private func open(_ other: Chapter) {
         visited = nil

@@ -12,16 +12,20 @@ final class Guest {
     /// What the sites hear instead of the name of the app. The system would send that one by itself
     static let usualName = "personal-library/1.0"
 
+    /// The usual session leaves the answers on the disk, this one forgets them together with the app
+    private static let forgetful = URLSession(configuration: .ephemeral)
+
     private let name: String
     private var pausedUntil = Date.distantPast
 
     init(name: String = usualName) { self.name = name }
 
-    func send(_ request: URLRequest) async throws -> Data {
+    func send(_ request: URLRequest, isKept: Bool = true) async throws -> Data {
         guard pausedUntil < .now else { throw GuestError.paused(until: pausedUntil) }
         var request = request
         request.setValue(name, forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let session = isKept ? URLSession.shared : Self.forgetful
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         switch http.statusCode {
         case 200:

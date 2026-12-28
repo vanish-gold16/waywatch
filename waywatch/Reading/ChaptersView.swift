@@ -19,6 +19,7 @@ struct ChaptersView: View {
     @State private var failure: String?
     @State private var start: ReadingStart?
     @State private var noting: Chapter?
+    @State private var commenting: CommentPlace?
     /// The note to open once the sheet is gone
     @State private var wanted: Note?
     @State private var size = 0
@@ -112,6 +113,7 @@ struct ChaptersView: View {
         } content: { chapter in
             NoteSheet(item: item, place: NotePlace(chapter), notes: item.notes(among: chapters ?? [])[chapter.id] ?? []) { wanted = $0 }
         }
+        .sheet(item: $commenting) { CommentsSheet(item: item, place: $0) }
         .fullScreenCover(item: $start) { ReaderView(item: item, link: link, start: $0) }
         .refreshable { await load() }
         .task { await load() }
@@ -159,6 +161,7 @@ struct ChaptersView: View {
                 }
             }
             Button("Notes…", systemImage: "note.text") { noting = chapter }
+            CommentsButton(type: item.type, title: "Comments…") { commenting = .chapter(chapter, page: nil) }
         }
     }
 

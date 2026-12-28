@@ -25,6 +25,7 @@ struct ReadingSection: View {
                         Label("\(site.unit.capitalized)s", systemImage: "list.bullet")
                     }
                 }
+                CommentsLink(item: item)
             } else {
                 FindButton(title: "Find on \(site.title)", isMatching: isMatching, action: onFind)
             }

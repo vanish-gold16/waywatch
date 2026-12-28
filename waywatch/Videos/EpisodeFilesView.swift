@@ -21,6 +21,7 @@ struct EpisodeFilesView: View {
     @State private var isDeletingAll = false
     @State private var misnumbered: Episode?
     @State private var noting: Episode?
+    @State private var commenting: CommentPlace?
     @State private var failure: String?
 
     private var imports: VideoImports { .shared }
@@ -43,6 +44,8 @@ struct EpisodeFilesView: View {
                                 misnumbered = episode
                             } onNote: {
                                 noting = episode
+                            } onComments: {
+                                commenting = .episode(episode, in: episodes)
                             }
                         }
                     } header: {
@@ -92,6 +95,7 @@ struct EpisodeFilesView: View {
         .notesSheet(for: $noting, in: episodes, of: item) { episode, second in
             modelContext.playFile(episode, at: second, in: episodes, of: item, isVisit: true)
         }
+        .sheet(item: $commenting) { CommentsSheet(item: item, place: $0) }
         .sheet(isPresented: $isMoving) {
             WorkSheet(.item(item)) { media in
                 dismiss()
@@ -156,6 +160,7 @@ private struct EpisodeFileRow: View {
     let hasNotes: Bool
     let onRenumber: () -> Void
     let onNote: () -> Void
+    let onComments: () -> Void
 
     @Environment(\.modelContext) private var modelContext
 
@@ -175,6 +180,7 @@ private struct EpisodeFileRow: View {
         .contextMenu {
             EpisodeMarks(episode: episode, episodes: episodes, item: item)
             Button("Notes…", systemImage: "note.text") { onNote() }
+            CommentsButton(type: item.type, title: "Comments…") { onComments() }
             Button("Change Number…", systemImage: "number") { onRenumber() }
             Menu("Subtitles", systemImage: "captions.bubble") {
                 SubtitlesMenu(files: subtitles, isPicking: $isPicking, unwanted: $unwanted)

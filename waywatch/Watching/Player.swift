@@ -33,7 +33,7 @@ final class Player: NSObject {
     private var captions: MACaptionAppearanceDisplayType?
     private static let hidesSubtitlesKey = "hidesSubtitles"
     private static let subtitleLanguageKey = "subtitleLanguage"
-    private var playsAfterNote = false
+    private var playsAfterSheet = false
     private var started = Date.distantPast
     /// The system is still choosing by itself then. It writes down what the user picks with a delay, and with
     /// a new video goes back to what is written: a choice made right before the next episode would be lost
@@ -92,6 +92,7 @@ final class Player: NSObject {
         self.sitting = nil
         buttons.sitting = nil
         buttons.noting = nil
+        buttons.commenting = nil
         isInPicture = false
         AVAudioSession.stopWatching()
     }
@@ -368,17 +369,25 @@ final class Player: NSObject {
             choose(subtitle: index)
         case .note:
             // nobody can write and watch at the same time
-            playsAfterNote = player.timeControlStatus != .paused
-            player.pause()
+            wait()
             buttons.noting = sitting.notePlace
+        case .comments:
+            wait()
+            buttons.commenting = sitting.commentPlace
         case .open(let note):
             guard let second = note.second else { return }
             sitting.visitNote()
             player.seek(to: CMTime(seconds: second, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-            playsAfterNote = true
+            playsAfterSheet = true
         case .goOn:
-            if playsAfterNote { player.play() }
+            if playsAfterSheet { player.play() }
         }
+    }
+
+    /// Until the sheet is closed
+    private func wait() {
+        playsAfterSheet = player.timeControlStatus != .paused
+        player.pause()
     }
 
     private func addButtons(to controller: AVPlayerViewController) {
@@ -526,7 +535,8 @@ enum PlayerButtons {
         case read(Int?)
         case note
         case open(Note)
-        /// The note is written
+        case comments
+        /// The note is written, or the comments are read
         case goOn
     }
 
@@ -566,6 +576,7 @@ enum PlayerButtons {
         var failure: String?
         /// The moment that something is being written about
         var noting: NotePlace?
+        var commenting: CommentPlace?
         @ObservationIgnored var perform: (Action) -> Void = { _ in }
     }
 }
@@ -593,13 +604,15 @@ private struct PlayerChoice: View {
                     if let sitting = model.sitting, let episode = model.episode, sitting.item.type != .movie {
                         EpisodeBar(sitting: sitting, episode: episode, isChoosing: $isChoosing) { model.perform(.start($0)) }
                     }
-                    if height == .compact { noteButton }
+                    if height == .compact { talkMenu }
                 }
                 // on its side the phone has room for the tracks among the system controls, upright they are hidden in a menu there
                 if height != .compact {
                     HStack {
                         tracks
-                        noteButton
+                        talkButtons
+                            .labelStyle(.iconOnly)
+                            .buttonBorderShape(.circle)
                     }
                 }
             }
@@ -615,15 +628,31 @@ private struct PlayerChoice: View {
                     .preferredColorScheme(.dark)
             }
         }
+        .sheet(item: $model.commenting) { model.perform(.goOn) } content: { place in
+            if let item = model.sitting?.item {
+                CommentsSheet(item: item, place: place)
+                    .preferredColorScheme(.dark)
+            }
+        }
     }
 
     /// The sitting doesn't tell when the episode changes, but this view is drawn again with it
     private var notes: [Note] { model.episode == nil ? [] : model.sitting?.notes ?? [] }
 
-    private var noteButton: some View {
+    @ViewBuilder
+    private var talkButtons: some View {
         Button(notes.buttonTitle, systemImage: notes.buttonIcon) { model.perform(.note) }
-            .labelStyle(.iconOnly)
-            .buttonBorderShape(.circle)
+        if let type = model.sitting?.item.type { CommentsButton(type: type) { model.perform(.comments) } }
+    }
+
+    /// Next to two buttons the name of the episode wouldn't fit
+    @ViewBuilder
+    private var talkMenu: some View {
+        if let type = model.sitting?.item.type {
+            TalkMenu(type: type, notes: notes) { model.perform(.note) } onComments: { model.perform(.comments) }
+                .labelStyle(.iconOnly)
+                .buttonBorderShape(.circle)
+        }
     }
 
     @ViewBuilder

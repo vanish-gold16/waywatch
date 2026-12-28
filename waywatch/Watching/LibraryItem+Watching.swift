@@ -25,6 +25,12 @@ extension ModelContext {
         saveNow()
     }
 
+    /// Found there, but the episodes go on coming from where they came
+    func remember(_ release: ReleaseLink, of item: LibraryItem) {
+        item.setRelease(release.id, on: release.site)
+        saveNow()
+    }
+
     /// The progress and the time stay. Without this title the episodes come from the other site,
     /// if the work was found there too
     func unlink(_ item: LibraryItem) {
