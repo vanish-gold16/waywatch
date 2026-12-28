@@ -67,6 +67,7 @@ struct MediaDetailView: View {
             if let item, media.type.hasEpisodes {
                 EpisodeFilesSection(item: item, offersFiles: step?.isAddFiles != true, isPicking: $isPickingFiles, onMove: turn)
             }
+            if let item { NotesSection(item: item) }
             if let item {
                 ProgressSection(item: item, offersLog: step?.isLogTime != true, isLogging: $isLogging)
             }

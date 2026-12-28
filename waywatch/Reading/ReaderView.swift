@@ -14,6 +14,8 @@ struct ReadingStart: Identifiable {
     let chapters: [Chapter]
     let chapter: Chapter
     var position: Double = 0
+    /// Only to look at a note, so the place to go on from has to stay where it is
+    var isVisit = false
 
     var id: Int { chapter.id }
 }
@@ -68,6 +70,11 @@ struct ReaderView: View {
     @State private var chapter: Chapter
     /// The part of the chapter behind, from 0 to 1
     @State private var position: Double
+    /// The chapter where a note was opened, until the user goes on to another one
+    @State private var visited: Chapter.ID?
+    @State private var noting: NotePlace?
+    /// a new value opens the pages again, at `position`
+    @State private var jumps = 0
     @State private var content: Content?
     @State private var failure: String?
     /// a new value loads the chapter again
@@ -93,6 +100,7 @@ struct ReaderView: View {
         _mode = AppStorage(wrappedValue: .automatic, ReaderMode.key(for: link.site))
         _chapter = State(initialValue: start.chapter)
         _position = State(initialValue: start.position)
+        _visited = State(initialValue: start.isVisit ? start.chapter.id : nil)
     }
 
     var body: some View {
@@ -100,7 +108,7 @@ struct ReaderView: View {
             Color.black.ignoresSafeArea()
             if let content {
                 pages(of: content)
-                    .id("\(chapter.id)-\(mode.rawValue)")
+                    .id("\(chapter.id)-\(mode.rawValue)-\(jumps)")
             } else if let failure {
                 failureView(failure)
             } else {
@@ -113,6 +121,15 @@ struct ReaderView: View {
         .environment(\.colorScheme, .dark)
         .statusBarHidden(!areControlsVisible)
         .persistentSystemOverlays(areControlsVisible ? .automatic : .hidden)
+        .sheet(item: $noting, onDismiss: signOfLife) { place in
+            NoteSheet(item: item, place: place, notes: notes) { note in
+                savePlace()
+                visited = chapter.id
+                position = note.position
+                jumps += 1
+            }
+            .preferredColorScheme(.dark)
+        }
         .task(id: "\(chapter.id)-\(attempt)") { await load() }
         .onChange(of: position) {
             signOfLife()
@@ -188,12 +205,18 @@ struct ReaderView: View {
                 .disabled(previous == nil)
             Spacer()
             if let count = content?.pages.count {
-                Text("\(min(Int(position * Double(count)) + 1, count)) of \(count)")
+                // a little more, because 1 / 49 * 49 is a little less than 1
+                let page = min(Int(position * Double(count) + 0.001) + 1, count)
+                Text("\(page) of \(count)")
                     .font(.subheadline)
                     .monospacedDigit()
                     .padding(.horizontal, Waywatch.Space.x4)
                     .padding(.vertical, Waywatch.Space.x2)
                     .glassEffect(Self.glass)
+                let written = notes.filter { $0.page == page }
+                Button(written.buttonTitle, systemImage: written.buttonIcon) {
+                    noting = NotePlace(chapter, page: page, position: position)
+                }
             }
             Spacer()
             Button("Next \(link.site.unit.capitalized)", systemImage: "chevron.forward.2") { if let next { open(next) } }
@@ -251,7 +274,10 @@ struct ReaderView: View {
     private var next: Chapter? { place.flatMap { chapters[($0 + 1)...].first { !$0.isLocked } } }
     private var previous: Chapter? { place.flatMap { chapters[..<$0].last { !$0.isLocked } } }
 
+    private var notes: [Note] { item.notes(among: chapters)[chapter.id] ?? [] }
+
     private func open(_ other: Chapter) {
+        visited = nil
         content = nil
         failure = nil
         position = 0
@@ -266,7 +292,7 @@ struct ReaderView: View {
             guard !Task.isCancelled else { return }
             content = Content(pages: pages, images: PageImages(chapter: chapter, link: link))
             // only now: a chapter that didn't open must not take the place of the one before
-            modelContext.savePlace(position, in: chapter, of: item)
+            savePlace()
         } catch {
             if !Task.isCancelled { failure = error.localizedDescription }
         }
@@ -299,8 +325,14 @@ struct ReaderView: View {
     }
 
     private func save() {
-        if content != nil { modelContext.savePlace(position, in: chapter, of: item) }
+        if content != nil { savePlace() }
         writeDown()
+    }
+
+    /// From a note it can only go forward
+    private func savePlace() {
+        if visited == chapter.id, let place = item.openChapter, place != chapter.id || position < item.openPosition { return }
+        modelContext.savePlace(position, in: chapter, of: item)
     }
 
     private func writeDown() {

@@ -20,12 +20,13 @@ struct EpisodeFilesView: View {
     @State private var isMoving = false
     @State private var isDeletingAll = false
     @State private var misnumbered: Episode?
+    @State private var noting: Episode?
     @State private var failure: String?
 
     private var imports: VideoImports { .shared }
 
     var body: some View {
-        let episodes = item.ownEpisodes
+        let episodes = item.ownEpisodes, notes = item.notes(among: episodes)
         let waiting = imports.jobs(of: item.media.id)
         ScrollViewReader { proxy in
             List {
@@ -38,7 +39,11 @@ struct EpisodeFilesView: View {
                 ForEach(seasons(of: episodes), id: \.self) { season in
                     Section {
                         ForEach(episodes.filter { $0.season == season }) { episode in
-                            EpisodeFileRow(episode: episode, episodes: episodes, item: item) { misnumbered = episode }
+                            EpisodeFileRow(episode: episode, episodes: episodes, item: item, hasNotes: notes[episode.id] != nil) {
+                                misnumbered = episode
+                            } onNote: {
+                                noting = episode
+                            }
                         }
                     } header: {
                         if let season { Text(season == 0 ? "Specials" : "Season \(season)") }
@@ -84,6 +89,9 @@ struct EpisodeFilesView: View {
             }
         }
         .addsEpisodes(to: item, isPicking: $isPicking)
+        .notesSheet(for: $noting, in: episodes, of: item) { episode, second in
+            modelContext.playFile(episode, at: second, in: episodes, of: item, isVisit: true)
+        }
         .sheet(isPresented: $isMoving) {
             WorkSheet(.item(item)) { media in
                 dismiss()
@@ -145,7 +153,9 @@ private struct EpisodeFileRow: View {
     let episode: Episode
     let episodes: [Episode]
     let item: LibraryItem
+    let hasNotes: Bool
     let onRenumber: () -> Void
+    let onNote: () -> Void
 
     @Environment(\.modelContext) private var modelContext
 
@@ -159,11 +169,12 @@ private struct EpisodeFileRow: View {
             modelContext.playFile(episode, at: item.place(in: episode), in: episodes, of: item)
         } label: {
             EpisodeRow(episode: episode, episodes: episodes, item: item, title: episode.titleInSeason,
-                       about: file.map(VideoStore.ownName) ?? "", hasSubtitles: !subtitles.isEmpty)
+                       about: file.map(VideoStore.ownName) ?? "", hasSubtitles: !subtitles.isEmpty, hasNotes: hasNotes)
         }
         .buttonStyle(.plain)
         .contextMenu {
             EpisodeMarks(episode: episode, episodes: episodes, item: item)
+            Button("Notes…", systemImage: "note.text") { onNote() }
             Button("Change Number…", systemImage: "number") { onRenumber() }
             Menu("Subtitles", systemImage: "captions.bubble") {
                 SubtitlesMenu(files: subtitles, isPicking: $isPicking, unwanted: $unwanted)

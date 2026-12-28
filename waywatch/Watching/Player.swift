@@ -33,6 +33,7 @@ final class Player: NSObject {
     private var captions: MACaptionAppearanceDisplayType?
     private static let hidesSubtitlesKey = "hidesSubtitles"
     private static let subtitleLanguageKey = "subtitleLanguage"
+    private var playsAfterNote = false
     private var started = Date.distantPast
     /// The system is still choosing by itself then. It writes down what the user picks with a delay, and with
     /// a new video goes back to what is written: a choice made right before the next episode would be lost
@@ -90,6 +91,7 @@ final class Player: NSObject {
         controller = nil
         self.sitting = nil
         buttons.sitting = nil
+        buttons.noting = nil
         isInPicture = false
         AVAudioSession.stopWatching()
     }
@@ -364,6 +366,18 @@ final class Player: NSObject {
             choose(sound: index)
         case .read(let index):
             choose(subtitle: index)
+        case .note:
+            // nobody can write and watch at the same time
+            playsAfterNote = player.timeControlStatus != .paused
+            player.pause()
+            buttons.noting = sitting.notePlace
+        case .open(let note):
+            guard let second = note.second else { return }
+            sitting.visitNote()
+            player.seek(to: CMTime(seconds: second, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            playsAfterNote = true
+        case .goOn:
+            if playsAfterNote { player.play() }
         }
     }
 
@@ -510,6 +524,10 @@ enum PlayerButtons {
         /// Places in the lists of the model
         case hear(Int)
         case read(Int?)
+        case note
+        case open(Note)
+        /// The note is written
+        case goOn
     }
 
     /// What makes sense only for a while
@@ -546,14 +564,16 @@ enum PlayerButtons {
         /// Stays without them too, for as long as it makes sense
         var offer: Offer?
         var failure: String?
+        /// The moment that something is being written about
+        var noting: NotePlace?
         @ObservationIgnored var perform: (Action) -> Void = { _ in }
     }
 }
 
-/// Which episode, and with what sound and subtitles
+/// Which episode, with what sound and subtitles, and what is written about it
 private struct PlayerChoice: View {
 
-    let model: PlayerButtons.Model
+    @Bindable var model: PlayerButtons.Model
 
     @Environment(\.verticalSizeClass) private var height
     @State private var isChoosing = false
@@ -569,11 +589,19 @@ private struct PlayerChoice: View {
                     .glassEffect(in: .rect(cornerRadius: Waywatch.Space.x6))
             }
             Group {
-                if let sitting = model.sitting, let episode = model.episode, sitting.item.type != .movie {
-                    EpisodeBar(sitting: sitting, episode: episode, isChoosing: $isChoosing) { model.perform(.start($0)) }
+                HStack(spacing: Waywatch.Space.x2) {
+                    if let sitting = model.sitting, let episode = model.episode, sitting.item.type != .movie {
+                        EpisodeBar(sitting: sitting, episode: episode, isChoosing: $isChoosing) { model.perform(.start($0)) }
+                    }
+                    if height == .compact { noteButton }
                 }
-                // on its side the phone has room for them among the system controls, upright they are hidden in a menu there
-                if height != .compact, model.sounds.count > 1 || !model.subtitles.isEmpty { tracks }
+                // on its side the phone has room for the tracks among the system controls, upright they are hidden in a menu there
+                if height != .compact {
+                    HStack {
+                        tracks
+                        noteButton
+                    }
+                }
             }
             // not taken away: an open list would go with them
             .opacity(model.areControlsShown ? 1 : 0)
@@ -581,10 +609,26 @@ private struct PlayerChoice: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(.snappy, value: model.areControlsShown)
         .onThePicture()
+        .sheet(item: $model.noting) { model.perform(.goOn) } content: { place in
+            if let item = model.sitting?.item {
+                NoteSheet(item: item, place: place, notes: notes) { model.perform(.open($0)) }
+                    .preferredColorScheme(.dark)
+            }
+        }
     }
 
+    /// The sitting doesn't tell when the episode changes, but this view is drawn again with it
+    private var notes: [Note] { model.episode == nil ? [] : model.sitting?.notes ?? [] }
+
+    private var noteButton: some View {
+        Button(notes.buttonTitle, systemImage: notes.buttonIcon) { model.perform(.note) }
+            .labelStyle(.iconOnly)
+            .buttonBorderShape(.circle)
+    }
+
+    @ViewBuilder
     private var tracks: some View {
-        HStack {
+        Group {
             if model.sounds.count > 1 {
                 Menu {
                     Picker("Sound", selection: Binding { model.sound } set: { if let index = $0 { model.perform(.hear(index)) } }) {

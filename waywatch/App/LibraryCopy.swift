@@ -11,7 +11,7 @@ import OSLog
 enum LibraryCopy {
 
     /// Goes up with every version that changes the database, or what the app does with the records in it
-    private static let version = 1
+    private static let version = 2
     private static let key = "libraryVersion"
     /// The old ones take little space, but nobody needs them all
     private static let limit = 3

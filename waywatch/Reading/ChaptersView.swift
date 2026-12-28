@@ -18,6 +18,9 @@ struct ChaptersView: View {
     @State private var chapters: [Chapter]?
     @State private var failure: String?
     @State private var start: ReadingStart?
+    @State private var noting: Chapter?
+    /// The note to open once the sheet is gone
+    @State private var wanted: Note?
     @State private var size = 0
     @State private var isDeleting = false
     @State private var isUnlinking = false
@@ -40,7 +43,7 @@ struct ChaptersView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
-                let read = Set(item.readChapters)
+                let read = Set(item.readChapters), notes = item.notes(among: chapters)
                 ForEach(chapters.reversed()) { chapter in
                     HStack {
                         Button {
@@ -48,7 +51,7 @@ struct ChaptersView: View {
                             let position = chapter.id == item.openChapter && !read.contains(chapter.id) ? item.openPosition : 0
                             start = ReadingStart(chapters: chapters, chapter: chapter, position: position)
                         } label: {
-                            row(for: chapter, isRead: read.contains(chapter.id))
+                            row(for: chapter, isRead: read.contains(chapter.id), hasNotes: notes[chapter.id] != nil)
                                 .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
@@ -103,6 +106,12 @@ struct ChaptersView: View {
             Text("Downloaded \(unit)s and the marks on read ones are deleted. The progress and the time stay.")
         }
         .task(id: savedCount) { size = await DiskSpace.size(of: item.downloads) }
+        .sheet(item: $noting) {
+            if let note = wanted, let chapters { start = item.reading(note, in: chapters) }
+            wanted = nil
+        } content: { chapter in
+            NoteSheet(item: item, place: NotePlace(chapter), notes: item.notes(among: chapters ?? [])[chapter.id] ?? []) { wanted = $0 }
+        }
         .fullScreenCover(item: $start) { ReaderView(item: item, link: link, start: $0) }
         .refreshable { await load() }
         .task { await load() }
@@ -114,7 +123,7 @@ struct ChaptersView: View {
     /// in common: translators split chapters and add extras
     private var whole: Int? { item.type == .comic ? item.unitCount ?? item.releasedCount : nil }
 
-    private func row(for chapter: Chapter, isRead: Bool) -> some View {
+    private func row(for chapter: Chapter, isRead: Bool, hasNotes: Bool) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: Waywatch.Space.x1) {
                 Text(chapter.title)
@@ -128,6 +137,7 @@ struct ChaptersView: View {
                 }
             }
             Spacer()
+            if hasNotes { NoteMark() }
             if chapter.isLocked {
                 Image(systemName: "lock.fill")
                     .foregroundStyle(.tertiary)
@@ -148,6 +158,7 @@ struct ChaptersView: View {
                     modelContext.setRead(true, before + [chapter], in: chapters ?? [], of: item)
                 }
             }
+            Button("Notes…", systemImage: "note.text") { noting = chapter }
         }
     }
 

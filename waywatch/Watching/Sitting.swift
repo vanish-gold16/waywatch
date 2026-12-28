@@ -22,6 +22,8 @@ final class Sitting {
     private var length: Double?
     /// the line where the ending starts is behind
     private var isFinished = false
+    /// The user looks at a note, until another episode is on
+    private var isVisit: Bool
 
     /// Ticks come every second, so a longer silence is not watching
     private var clock = ReadingClock(patience: 5)
@@ -36,13 +38,14 @@ final class Sitting {
     private static let untouchedLimit = 3
 
     init(_ episode: Episode, at second: Double, in episodes: [Episode], of item: LibraryItem, on release: ReleaseLink?,
-         context: ModelContext) {
+         isVisit: Bool = false, context: ModelContext) {
         self.episode = episode
         self.second = second
         self.savedPlace = second
         self.episodes = episodes
         self.item = item
         self.release = release
+        self.isVisit = isVisit
         self.context = context
     }
 
@@ -97,6 +100,7 @@ final class Sitting {
         savedPlace = second
         length = nil
         isFinished = false
+        isVisit = false
     }
 
     // MARK: - Time
@@ -138,13 +142,32 @@ final class Sitting {
     }
 
     private func save() {
-        if !isFinished, second >= 10 {
+        if !isFinished, second >= 10, !keepsPlace {
             context.savePlace(second, in: episode, among: episodes, of: item)
             savedPlace = second
         }
         session = context.saveSitting(session, seconds: Int(clock.seconds), units: finishedCount, of: item)
         savedSeconds = clock.seconds
     }
+
+    /// The place to go on from can only go forward from a note
+    private var keepsPlace: Bool {
+        isVisit && item.openSecond > 0 && (item.openEpisode != episode.id || second < item.openSecond)
+    }
+
+    // MARK: - Notes
+
+    /// What is already written about this episode
+    var notes: [Note] { item.notes(among: episodes)[episode.id] ?? [] }
+
+    /// The video is about to jump to one of them
+    func visitNote() {
+        save()
+        isVisit = true
+    }
+
+    /// The moment that is on now
+    var notePlace: NotePlace { NotePlace(episode, second: second.rounded(.down), in: episodes, of: item) }
 
     // MARK: - Sound of the user's own file
 

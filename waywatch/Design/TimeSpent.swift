@@ -15,3 +15,10 @@ extension Int {
         )
     }
 }
+
+extension Double {
+    /// A moment of a video: "12:34", "1:12:40"
+    var timecode: String {
+        Duration.seconds(self).formatted(.time(pattern: self < 3600 ? .minuteSecond : .hourMinuteSecond))
+    }
+}

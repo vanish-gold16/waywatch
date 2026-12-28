@@ -79,7 +79,7 @@ struct MergeForm: View {
 
     private var outcome: String {
         let isOneName = pair.staying.name == pair.leaving.name
-        let kept = "\(isOneName ? pair.staying.media.sourceName.map { "The one from \($0)" } ?? "The first one" : pair.staying.name) stays. The time, the progress and the files of both come together in it."
+        let kept = "\(isOneName ? pair.staying.media.sourceName.map { "The one from \($0)" } ?? "The first one" : pair.staying.name) stays. The time, the progress, the notes and the files of both come together in it."
         return pair.needsChoice ? "\(kept) Only one of these can stay:" : kept
     }
 

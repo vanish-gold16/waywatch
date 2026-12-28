@@ -78,6 +78,7 @@ class LibraryItem {
     var soundTrack: String? = nil
 
     @Relationship(deleteRule: .cascade, inverse: \Session.item) var sessions: [Session]? = []
+    @Relationship(deleteRule: .cascade, inverse: \Note.item) var notes: [Note]? = []
 
     init(from media: Media) {
         self.sourceId = media.sourceId
@@ -144,7 +145,7 @@ class LibraryItem {
 
 // MARK: - Library operations
 
-/// Saves a removed work once it has left the screen, see `removeFromLibrary`
+/// Saves a removed record once it has left the screen, see `saveOnceGone`
 private var removal: Task<Void, Never>?
 
 extension ModelContext {
@@ -277,8 +278,12 @@ extension ModelContext {
             }
             delete(item)
         }
-        // The lists leave the work out at once, but a row or a section that is still going away
-        // may read it again. After saving there is nothing to read, and that stops the app
+        saveOnceGone()
+    }
+
+    /// The lists leave a deleted record out at once, but a row or a section that is still going away
+    /// may read it again. After saving there is nothing to read, and that stops the app
+    func saveOnceGone() {
         removal?.cancel()
         removal = Task {
             try? await Task.sleep(for: .seconds(1))
@@ -300,7 +305,7 @@ extension ModelContext {
     /// Autosave comes with a delay, and a change made just before the app is stopped
     /// from Xcode or crashes would be lost
     func saveNow() {
-        // any save would take the removed work away too early
+        // any save would take the removed record away too early
         guard hasChanges, removal == nil else { return }
         do {
             try save()

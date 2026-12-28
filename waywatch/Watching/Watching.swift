@@ -16,11 +16,11 @@ enum Watching {
 
     /// Every site has its own player
     static func play(_ episode: Episode, at second: Double = 0, in episodes: [Episode], of item: LibraryItem,
-                     context: ModelContext) {
+                     isVisit: Bool = false, context: ModelContext) {
         guard let release = item.release else { return }
         // a picture in picture can still be on, whatever comes next
         Player.shared.close()
-        let sitting = Sitting(episode, at: second, in: episodes, of: item, on: release, context: context)
+        let sitting = Sitting(episode, at: second, in: episodes, of: item, on: release, isVisit: isVisit, context: context)
         switch release.site {
         case .aniLibria: Player.shared.open(sitting)
         case .animeLib: EmbeddedPlayer.open(sitting)

@@ -244,6 +244,11 @@ private extension LibraryItem {
         guard type == .movie, media.type == .anime else { return }
         let episode = videoURL.map(Self.episode) ?? Episode(season: nil, number: 1)
         if openSecond > 0 { openEpisode = episode.id }
+        for note in notes ?? [] {
+            note.partTitle = episode.title
+            note.partOrder = episode.number
+            note.partId = episode.id
+        }
         guard status == .completed else { return }
         progress = Int(episode.number)
         // one episode out of many doesn't finish the work
@@ -266,6 +271,7 @@ private extension LibraryItem {
     /// Whatever the user has done with the other record goes on here
     func absorb(_ other: LibraryItem, choice: Merge.Choice, bringsBook: Bool) {
         for session in other.sessions ?? [] { session.item = self }
+        for note in other.notes ?? [] { note.item = self }
         if choice.score == .leaving || score == nil { (marks, rankOrder) = (other.marks, other.rankOrder) }
         // the place by hand is one among the works with this number
         if rankOrder == nil, shownScore == other.shownScore { rankOrder = other.rankOrder }

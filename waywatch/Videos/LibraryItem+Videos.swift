@@ -140,10 +140,10 @@ extension LibraryItem {
 extension ModelContext {
 
     /// The user's own file, whichever player was on before
-    func playFile(_ episode: Episode, at second: Double, in episodes: [Episode], of item: LibraryItem) {
+    func playFile(_ episode: Episode, at second: Double, in episodes: [Episode], of item: LibraryItem, isVisit: Bool = false) {
         // a picture in picture can still be on
         Player.shared.close()
-        Player.shared.open(Sitting(episode, at: second, in: episodes, of: item, on: nil, context: self))
+        Player.shared.open(Sitting(episode, at: second, in: episodes, of: item, on: nil, isVisit: isVisit, context: self))
     }
 
     /// Every file takes the place of the one that was there. What isn't in the library yet gets there as a plan
@@ -166,6 +166,10 @@ extension ModelContext {
     func renumber(_ old: Episode, to new: Episode, of item: LibraryItem) throws {
         try VideoStore.shared.renumber(item.videoPlace(of: old), to: new.id)
         if item.openEpisode == old.id { item.openEpisode = new.id }
+        // they were written while watching this very file
+        for note in item.notes ?? [] where note.partId == old.id {
+            note.move(to: NotePlace(new, second: note.second, in: item.ownEpisodes, of: item))
+        }
         saveNow()
     }
 

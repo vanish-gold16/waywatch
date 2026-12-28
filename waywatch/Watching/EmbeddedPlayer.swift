@@ -17,12 +17,16 @@ final class EmbeddedPlayer: NSObject {
     private(set) var translations: [Translation]?
     private(set) var translation: Translation?
     private(set) var failure: String?
+    /// The moment that something is being written about
+    var noting: NotePlace?
 
     @ObservationIgnored let sitting: Sitting
     @ObservationIgnored let page: WKWebView
     /// Every page has its own number: the last words of the old one can come after the new one
     @ObservationIgnored private var pageNumber = 0
     @ObservationIgnored private var length: Double?
+    @ObservationIgnored private var isPlaying = false
+    @ObservationIgnored private var playsAfterNote = false
     @ObservationIgnored private var loading: Task<Void, Never>?
 
     /// The name the page sends its messages under
@@ -99,6 +103,7 @@ final class EmbeddedPlayer: NSObject {
         translation = nil
         failure = nil
         length = nil
+        isPlaying = false
         clear()
         loading?.cancel()
         loading = Task {
@@ -120,7 +125,34 @@ final class EmbeddedPlayer: NSObject {
             ?? translations.first { !$0.isSubtitles } ?? translations.first
     }
 
+    // MARK: - Notes
+
+    /// Nobody can write and watch at the same time
+    func writeNote() {
+        playsAfterNote = isPlaying
+        order("pause")
+        noting = sitting.notePlace
+    }
+
+    func open(_ note: Note) {
+        guard let second = note.second else { return }
+        sitting.visitNote()
+        order("seek", details: "seconds: \(second)")
+        playsAfterNote = true
+    }
+
+    /// The note is written
+    func goOn() { if playsAfterNote { order("play") } }
+
     // MARK: - Page
+
+    /// The player listens to the page around it as well
+    private func order(_ method: String, details: String? = nil) {
+        let value = ["method: \"\(method)\"", details].compactMap(\.self).joined(separator: ", ")
+        page.evaluateJavaScript("""
+            document.querySelector("iframe")?.contentWindow.postMessage({ key: "kodik_player_api", value: { \(value) } }, "*")
+            """)
+    }
 
     private func clear() {
         pageNumber += 1
@@ -167,10 +199,12 @@ extension EmbeddedPlayer: WKScriptMessageHandler {
             length = value as? Double
         // every second of the video; an advert doesn't send them
         case "kodik_player_time_update":
+            isPlaying = true
             if let second = value as? Double { sitting.tick(at: second, of: length, isPlaying: true) }
         case "kodik_player_seek":
             if let second = (value as? [String: Any])?["time"] as? Double { sitting.tick(at: second, of: length, isPlaying: false) }
         case "kodik_player_pause":
+            isPlaying = false
             sitting.pause()
         case "kodik_player_video_ended":
             if sitting.startNext() { load() }
@@ -198,7 +232,7 @@ extension EmbeddedPlayer: WKNavigationDelegate {
 
 struct EmbeddedPlayerView: View {
 
-    let player: EmbeddedPlayer
+    @Bindable var player: EmbeddedPlayer
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var height
@@ -212,14 +246,17 @@ struct EmbeddedPlayerView: View {
         NavigationStack {
             layout {
                 if isWide {
-                    closeButton
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .controlSize(.large)
-                        .environment(\.colorScheme, .dark)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, Waywatch.Space.x4)
+                    VStack(spacing: Waywatch.Space.x4) {
+                        closeButton
+                        noteButton
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.large)
+                    .environment(\.colorScheme, .dark)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, Waywatch.Space.x4)
                 }
                 WebPage(view: player.page)
                     .aspectRatio(16 / 9, contentMode: .fit)
@@ -238,6 +275,16 @@ struct EmbeddedPlayerView: View {
             .toolbarVisibility(isWide ? .hidden : .automatic, for: .navigationBar)
         }
         .persistentSystemOverlays(isWide ? .hidden : .automatic)
+        .sheet(item: $player.noting, onDismiss: player.goOn) { place in
+            NoteSheet(item: player.sitting.item, place: place, notes: notes, onOpen: player.open)
+        }
+    }
+
+    /// The sitting doesn't tell when the episode changes, the player does
+    private var notes: [Note] { player.sitting.item.notes(among: player.sitting.episodes)[player.episode.id] ?? [] }
+
+    private var noteButton: some View {
+        Button(notes.buttonTitle, systemImage: notes.buttonIcon) { player.writeNote() }
     }
 
     private var closeButton: some View {
@@ -288,6 +335,8 @@ struct EmbeddedPlayerView: View {
                     // keeps its place while the next episode is loading
                     LabeledContent("Translation") {}
                 }
+                noteButton
+                    .badge(notes.count)
             } footer: {
                 Text("The video and the adverts before it come from Kodik.")
             }

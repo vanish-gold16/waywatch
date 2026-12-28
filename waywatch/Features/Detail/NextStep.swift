@@ -137,7 +137,7 @@ private extension LibraryItem {
     func title(of episode: Episode, at second: Double, in episodes: [Episode]) -> String {
         if type == .movie {
             guard second > 0 else { return status == .completed ? "Watch Again" : "Watch" }
-            return "Continue from \(Duration.seconds(second).formatted(.time(pattern: second < 3600 ? .minuteSecond : .hourMinuteSecond)))"
+            return "Continue from \(second.timecode)"
         }
         if status == .completed, episode.id != openEpisode, isWatched(episode, in: episodes) { return "Watch Again" }
         return "\(second > 0 || progress > 0 ? "Continue" : "Watch") \(episode.title)"

@@ -26,6 +26,7 @@ struct EpisodesView: View {
     @State private var isUnlinking = false
     @State private var isDeleting = false
     @State private var size = 0
+    @State private var noting: Episode?
 
     private var downloads: EpisodeDownloads { .shared }
 
@@ -40,15 +41,20 @@ struct EpisodesView: View {
                 }
                 DownloadFailure(queue: downloads.queue)
                 if let episodes {
+                    let notes = item.notes(among: episodes)
                     ForEach(episodes) { episode in
                         HStack {
                             Button {
                                 Watching.play(episode, at: item.place(in: episode), in: episodes, of: item, context: modelContext)
                             } label: {
-                                EpisodeRow(episode: episode, episodes: episodes, item: item, title: episode.title, about: about(episode))
+                                EpisodeRow(episode: episode, episodes: episodes, item: item, title: episode.title, about: about(episode),
+                                           hasNotes: notes[episode.id] != nil)
                             }
                             .buttonStyle(.plain)
-                            .contextMenu { EpisodeMarks(episode: episode, episodes: episodes, item: item) }
+                            .contextMenu {
+                                EpisodeMarks(episode: episode, episodes: episodes, item: item)
+                                Button("Notes…", systemImage: "note.text") { noting = episode }
+                            }
                             if release.site.canDownload { downloadButton(for: episode) }
                         }
                     }
@@ -106,6 +112,9 @@ struct EpisodesView: View {
             Text(size > 0 ? "Downloaded episodes are deleted. The progress and the time stay." : "The progress and the time stay.")
         }
         .sheet(isPresented: $isLinking) { ReleaseSheet(item: item, site: otherSite) }
+        .notesSheet(for: $noting, in: episodes ?? [], of: item) { episode, second in
+            Watching.play(episode, at: second, in: episodes ?? [], of: item, isVisit: true, context: modelContext)
+        }
         .onChange(of: item.release) {
             if let current = item.release { release = current }
         }

@@ -32,6 +32,7 @@ extension LibraryItem {
         if score != nil { losses.append("your score") }
         if finishedAt != nil { losses.append("the day you finished it") }
         if hasSessions { losses.append("\(logged.reduce(0) { $0 + $1.seconds }.timeSpent) of logged time") }
+        if let count = notes?.count.nonZero { losses.append(count == 1 ? "your note" : "\(count) notes") }
         if !downloads.isEmpty { losses.append("the downloads") }
         if !ownFiles.isEmpty { losses.append(ownFiles.count == 1 ? "your own file" : "\(ownFiles.count) files of your own") }
         if !readChapters.isEmpty {
